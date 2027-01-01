@@ -170,7 +170,7 @@ python scripts/write_pbip.py
 python scripts/write_wireframes.py
 ```
 
-`write_pbip.py` rebuilds the TMDL model and PBIR report from `powerquery/` and `dax/measures.dax`.
+`write_pbip.py` rebuilds the TMDL model and PBIR report from `powerquery/` and `dax/measures.dax`. It also writes the report theme and keeps the identifiers of an existing project.
 
 ## License
 

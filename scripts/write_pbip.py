@@ -511,9 +511,8 @@ def title_style(text: str | None = None) -> list[dict]:
 
 
 def precision_for(name: str) -> int:
-    if name == "SLA Met %" or "Hours" in name or "Days" in name:
-        return 1
-    return 0
+    fmt = MEASURE_FORMATS.get(name, "")
+    return 1 if ".0" in fmt else 0
 
 
 def report_theme() -> dict:
@@ -774,6 +773,23 @@ def write_visual(
             }
             for item, weight in zip(items, weights)
         ]
+    if visual_type == "tableEx":
+        visual["objects"]["columnFormatting"] = []
+        for item in state["Values"]["projections"]:
+            numeric = "Measure" in item["field"]
+            properties = {
+                "alignment": pbir_value("Right" if numeric else "Left"),
+                "styleHeader": pbir_value(True),
+                "styleTotal": pbir_value(True),
+                "styleValues": pbir_value(True),
+            }
+            if numeric:
+                properties["labelDisplayUnits"] = pbir_value(1)
+                properties["labelPrecision"] = pbir_value(precision_for(field_name(item)))
+            visual["objects"]["columnFormatting"].append({
+                "properties": properties,
+                "selector": {"metadata": item["queryRef"]},
+            })
     visual["visualContainerObjects"] = pbir_objects(container)
     write_json(page_dir / "visuals" / name / "visual.json", payload)
 
