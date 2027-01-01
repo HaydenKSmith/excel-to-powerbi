@@ -400,34 +400,419 @@ def projection(field: dict, query_ref: str, native: str) -> dict:
     return {"field": field, "queryRef": query_ref, "nativeQueryRef": native}
 
 
-def write_visual(page_dir: Path, visual_type: str, x: int, y: int, w: int, h: int, z: int, query_state: dict) -> None:
+NAVY = "#102A43"
+ACCENT = "#1769AA"
+TEXT = "#243442"
+MUTED = "#5F6C78"
+PAGE_BG = "#F2F4F7"
+BORDER = "#DDE3E9"
+FONT = "Segoe UI"
+FONT_SEMIBOLD = "Segoe UI Semibold"
+THEME_FILE = "FieldServiceTheme.json"
+
+DISPLAY_NAMES = {
+    "month_year": "Month",
+    "region": "Region",
+    "category": "Category",
+    "priority": "Priority",
+    "status": "Status",
+    "Avg Turnaround Hours": "Average Turnaround (Hours)",
+    "Avg Backlog Age Days": "Average Backlog Age (Days)",
+    "Median Turnaround Hours": "Median Turnaround (Hours)",
+    "SLA Missed Jobs": "Jobs Missing SLA",
+}
+
+PAGE_HEADERS = {
+    "Overview": ("Field Service Jobs: Overview", "Job volumes, current backlog and service performance across regions and categories."),
+    "Backlog": ("Backlog", "Open jobs, ageing and critical work that still needs attention."),
+    "SLA and turnaround": ("SLA and Turnaround", "Service-level performance and the time taken to close jobs."),
+}
+
+TABLE_TITLES = {
+    "Overview": "Summary by Region",
+    "Backlog": "Backlog by Region, Category and Priority",
+    "SLA and turnaround": "Closed Jobs by Priority and Category",
+}
+
+
+class Colour(str):
+    pass
+
+
+def display_name(name: str) -> str:
+    if name in DISPLAY_NAMES:
+        return DISPLAY_NAMES[name]
+    if name == name.lower():
+        return name.replace("_", " ").title()
+    return name
+
+
+def obj(**properties) -> list[dict]:
+    return [{"properties": properties}]
+
+
+def pbir_value(value):
+    if isinstance(value, Colour):
+        return {
+            "solid": {
+                "color": {"expr": {"Literal": {"Value": "'" + str(value) + "'"}}}
+            }
+        }
+    if isinstance(value, bool):
+        literal = "true" if value else "false"
+    elif isinstance(value, (int, float)):
+        literal = f"{value}D"
+    else:
+        literal = "'" + str(value).replace("'", "''") + "'"
+    return {"expr": {"Literal": {"Value": literal}}}
+
+
+def pbir_objects(objects: dict) -> dict:
+    return {
+        name: [{"properties": {key: pbir_value(value) for key, value in entry["properties"].items()}}
+               for entry in entries]
+        for name, entries in objects.items()
+    }
+
+
+def theme_value(value):
+    if isinstance(value, Colour):
+        return {"solid": {"color": str(value)}}
+    if isinstance(value, dict):
+        if set(value) == {"properties"}:
+            return theme_value(value["properties"])
+        return {key: theme_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [theme_value(item) for item in value]
+    return value
+
+
+def tile(padding: int = 12) -> dict:
+    return {
+        "background": obj(show=True, color=Colour("#FFFFFF"), transparency=0),
+        "border": obj(show=True, color=Colour(BORDER), radius=6),
+        "padding": obj(top=8, bottom=8, left=padding, right=padding),
+        "visualHeader": obj(show=False),
+    }
+
+
+def title_style(text: str | None = None) -> list[dict]:
+    properties = {
+        "show": True,
+        "fontColor": Colour(NAVY),
+        "fontFamily": FONT_SEMIBOLD,
+        "fontSize": 11,
+        "alignment": "left",
+        "titleWrap": False,
+    }
+    if text is not None:
+        properties["text"] = text
+    return obj(**properties)
+
+
+def precision_for(name: str) -> int:
+    if name == "SLA Met %" or "Hours" in name or "Days" in name:
+        return 1
+    return 0
+
+
+def report_theme() -> dict:
+    chart_style = {
+        "categoryAxis": obj(
+            showAxisTitle=False, fontFamily=FONT, fontSize=9,
+            labelColor=Colour(MUTED), gridlineShow=False,
+        ),
+        "valueAxis": obj(
+            showAxisTitle=False, fontFamily=FONT, fontSize=9,
+            labelColor=Colour(MUTED), gridlineShow=True,
+            gridlineColor=Colour("#E8ECF0"), labelDisplayUnits=1,
+        ),
+        "labels": obj(color=Colour(TEXT), fontFamily=FONT, fontSize=9, labelDisplayUnits=1),
+        "dataPoint": obj(defaultColor=Colour(ACCENT)),
+        "legend": obj(show=False),
+    }
+    styles = {
+        "*": {
+            "*": {
+                **tile(),
+                "title": title_style(),
+            }
+        },
+        "page": {
+            "*": {
+                "background": obj(color=Colour(PAGE_BG), transparency=0),
+                "outspace": obj(color=Colour(PAGE_BG), transparency=0),
+            }
+        },
+        "card": {
+            "*": {
+                "labels": obj(color=Colour(NAVY), fontFamily=FONT_SEMIBOLD, fontSize=26, labelDisplayUnits=1),
+                "categoryLabels": obj(show=True, color=Colour(MUTED), fontFamily=FONT, fontSize=10),
+            }
+        },
+        "slicer": {
+            "*": {
+                "data": obj(mode="Dropdown"),
+                "header": obj(show=True, fontColor=Colour(NAVY), fontFamily=FONT_SEMIBOLD, textSize=9,
+                              background=Colour("#FFFFFF")),
+                "items": obj(fontColor=Colour(TEXT), fontFamily=FONT, textSize=10,
+                             background=Colour("#FFFFFF")),
+            }
+        },
+        "tableEx": {
+            "*": {
+                "columnHeaders": obj(
+                    bold=True, fontColor=Colour(NAVY), backColor=Colour("#E8EEF3"),
+                    fontFamily=FONT, fontSize=9, wordWrap=True,
+                ),
+                "values": obj(
+                    fontColorPrimary=Colour(TEXT), fontColorSecondary=Colour(TEXT),
+                    backColorPrimary=Colour("#FFFFFF"), backColorSecondary=Colour("#F6F8FA"),
+                    fontFamily=FONT, fontSize=9, wordWrap=False,
+                ),
+                "grid": obj(
+                    gridHorizontal=True, gridHorizontalColor=Colour("#E8ECF0"),
+                    gridVertical=False, rowPadding=3,
+                ),
+                "total": obj(
+                    totals=True, bold=True, fontColor=Colour(NAVY),
+                    backColor=Colour("#E8EEF3"), fontFamily=FONT, fontSize=9,
+                ),
+            }
+        },
+    }
+    for chart_type in ["lineChart", "clusteredBarChart", "clusteredColumnChart"]:
+        styles[chart_type] = {"*": chart_style}
+    return {
+        "name": "FieldServiceTheme",
+        "dataColors": [ACCENT] * 8,
+        "foreground": TEXT,
+        "foregroundNeutralSecondary": MUTED,
+        "foregroundNeutralTertiary": "#7B8792",
+        "background": "#FFFFFF",
+        "backgroundLight": PAGE_BG,
+        "backgroundNeutral": BORDER,
+        "tableAccent": ACCENT,
+        "firstLevelElements": TEXT,
+        "secondLevelElements": MUTED,
+        "thirdLevelElements": BORDER,
+        "fourthLevelElements": PAGE_BG,
+        "hyperlink": ACCENT,
+        "textClasses": {
+            "callout": {"fontSize": 26, "fontFace": FONT_SEMIBOLD, "color": NAVY},
+            "title": {"fontSize": 11, "fontFace": FONT_SEMIBOLD, "color": NAVY},
+            "header": {"fontSize": 10, "fontFace": FONT_SEMIBOLD, "color": NAVY},
+            "label": {"fontSize": 9, "fontFace": FONT, "color": TEXT},
+        },
+        "visualStyles": theme_value(styles),
+    }
+
+
+def fields_of(query_state: dict) -> list[dict]:
+    return [
+        projection
+        for state in query_state.values()
+        for projection in state.get("projections", [])
+    ]
+
+
+def field_name(item: dict) -> str:
+    field = item["field"]
+    return next(iter(field.values()))["Property"]
+
+
+def write_visual(
+    page_dir: Path, visual_type: str, x: int, y: int, w: int, h: int, z: int,
+    query_state: dict, page_name: str = "Overview",
+) -> None:
     name = visual_name()
+    visual = {
+        "visualType": visual_type,
+        "query": {"queryState": json.loads(json.dumps(query_state))},
+        "drillFilterOtherVisuals": True,
+    }
     payload = {
         "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
         "name": name,
         "position": {"x": x, "y": y, "z": z, "width": w, "height": h, "tabOrder": z},
-        "visual": {
-            "visualType": visual_type,
-            "query": {"queryState": query_state},
-            "drillFilterOtherVisuals": True,
-        },
+        "visual": visual,
     }
-    if visual_type == "card":
-        def number(value: int) -> dict:
-            return {"expr": {"Literal": {"Value": f"{value}D"}}}
 
-        payload["visual"]["objects"] = {
-            "labels": [{"properties": {"fontSize": number(28)}}],
-            "categoryLabels": [
+    if visual_type == "textbox":
+        title, subtitle = PAGE_HEADERS[page_name]
+        del visual["query"]
+        visual["objects"] = {
+            "general": obj(paragraphs=[
                 {
-                    "properties": {
-                        "show": {"expr": {"Literal": {"Value": "true"}}},
-                        "fontSize": number(11),
-                    }
-                }
-            ],
+                    "textRuns": [{
+                        "value": title,
+                        "textStyle": {
+                            "fontFamily": FONT_SEMIBOLD, "fontSize": "20pt",
+                            "fontWeight": "bold", "color": "#FFFFFF",
+                        },
+                    }],
+                    "horizontalTextAlignment": "left",
+                },
+                {
+                    "textRuns": [{
+                        "value": subtitle,
+                        "textStyle": {"fontFamily": FONT, "fontSize": "10pt", "color": "#FFFFFF"},
+                    }],
+                    "horizontalTextAlignment": "left",
+                },
+            ])
         }
+        visual["visualContainerObjects"] = pbir_objects({
+            "background": obj(show=True, color=Colour(NAVY), transparency=0),
+            "border": obj(show=False),
+            "padding": obj(top=8, bottom=4, left=16, right=16),
+            "title": obj(show=False),
+            "visualHeader": obj(show=False),
+        })
+        write_json(page_dir / "visuals" / name / "visual.json", payload)
+        return
+
+    state = visual["query"]["queryState"]
+    for item in fields_of(state):
+        original = field_name(item)
+        item["displayName"] = display_name(original)
+
+    objects = {}
+    container = tile(12)
+    container["title"] = obj(show=False)
+
+    if visual_type == "card":
+        measure = field_name(state["Values"]["projections"][0])
+        objects = {
+            "labels": obj(
+                fontSize=26, color=Colour(NAVY), fontFamily=FONT_SEMIBOLD,
+                labelDisplayUnits=1, labelPrecision=precision_for(measure),
+            ),
+            "categoryLabels": obj(
+                show=True, fontSize=10, color=Colour(MUTED), fontFamily=FONT,
+            ),
+        }
+        container["dropShadow"] = obj(show=True, preset="BottomRight", color=Colour("#102A43"), transparency=90)
+    elif visual_type == "slicer":
+        label = display_name(field_name(state["Values"]["projections"][0]))
+        objects = {
+            "data": obj(mode="Dropdown"),
+            "header": obj(
+                show=True, text=label, fontColor=Colour(NAVY),
+                fontFamily=FONT_SEMIBOLD, textSize=9, background=Colour("#FFFFFF"),
+            ),
+            "items": obj(
+                fontColor=Colour(TEXT), fontFamily=FONT, textSize=10,
+                background=Colour("#FFFFFF"),
+            ),
+        }
+        container["padding"] = obj(top=6, bottom=6, left=12, right=12)
+    elif visual_type in ["lineChart", "clusteredBarChart", "clusteredColumnChart"]:
+        category = state["Category"]["projections"][0]
+        measure_item = state["Y"]["projections"][0]
+        measure = field_name(measure_item)
+        cat = field_name(category)
+        titles = {
+            ("month_year", "Jobs Opened"): "Jobs Opened by Month",
+            ("month_year", "SLA Met %"): "SLA Met by Month",
+            ("region", "SLA Met %"): "SLA Met by Region",
+            ("category", "Job Count"): "Jobs by Category",
+            ("region", "Backlog"): "Backlog by Region",
+            ("status", "Open Jobs"): "Open Jobs by Status",
+            ("category", "Avg Turnaround Hours"): "Average Turnaround (Hours) by Category",
+        }
+        container["title"] = title_style(titles.get((cat, measure), f"{display_name(measure)} by {display_name(cat)}"))
+        objects = {
+            "general": obj(responsive=False),
+            "categoryAxis": obj(
+                showAxisTitle=False, titleText=display_name(cat),
+                fontFamily=FONT, fontSize=9, labelColor=Colour(MUTED),
+            ),
+            "valueAxis": obj(
+                show=False, showAxisTitle=False, titleText=display_name(measure),
+                gridlineShow=False,
+            ),
+            "labels": obj(
+                show=True, color=Colour(TEXT), fontFamily=FONT, fontSize=9,
+                labelDisplayUnits=1, labelPrecision=precision_for(measure),
+            ),
+            "dataPoint": obj(defaultColor=Colour(ACCENT)),
+            "legend": obj(show=False),
+        }
+        if visual_type == "lineChart":
+            objects["lineStyles"] = obj(strokeWidth=2, showMarker=True, markerShape="circle", markerSize=4,
+                                        markerColor=Colour(ACCENT))
+            objects["categoryAxis"][0]["properties"]["axisType"] = "Categorical"
+            sort_field, direction = category["field"], "Ascending"
+        else:
+            objects["labels"][0]["properties"]["labelPosition"] = "OutsideEnd"
+            sort_field, direction = measure_item["field"], "Descending"
+        visual["query"]["sortDefinition"] = {
+            "sort": [{"field": sort_field, "direction": direction}],
+            "isDefaultSort": False,
+        }
+    elif visual_type == "tableEx":
+        container["title"] = title_style(TABLE_TITLES[page_name])
+        objects = report_theme_source_table()
+
+    visual["objects"] = pbir_objects(objects)
+    visual["visualContainerObjects"] = pbir_objects(container)
     write_json(page_dir / "visuals" / name / "visual.json", payload)
+
+
+def report_theme_source_table() -> dict:
+    return {
+        "columnHeaders": obj(
+            bold=True, fontColor=Colour(NAVY), backColor=Colour("#E8EEF3"),
+            fontFamily=FONT, fontSize=9, wordWrap=True,
+        ),
+        "values": obj(
+            fontColorPrimary=Colour(TEXT), fontColorSecondary=Colour(TEXT),
+            backColorPrimary=Colour("#FFFFFF"), backColorSecondary=Colour("#F6F8FA"),
+            fontFamily=FONT, fontSize=9, wordWrap=False,
+        ),
+        "grid": obj(
+            gridHorizontal=True, gridHorizontalColor=Colour("#E8ECF0"),
+            gridVertical=False, rowPadding=2,
+        ),
+        "total": obj(
+            totals=True, bold=True, fontColor=Colour(NAVY),
+            backColor=Colour("#E8EEF3"), fontFamily=FONT, fontSize=9,
+        ),
+    }
+
+
+def layout_page(visuals: list[tuple]) -> list[tuple]:
+    """Arrange a header, a filter row, KPI cards and two rows of detail visuals."""
+    left, right, gap = 16, 1264, 12
+    width = right - left
+
+    def row(items: list[tuple], y: int, h: int, fixed_width: int | None = None) -> list[tuple]:
+        if not items:
+            return []
+        count = len(items)
+        available = width - gap * (count - 1)
+        result = []
+        x = left
+        for index, item in enumerate(items):
+            w = fixed_width or (available // count + (1 if index < available % count else 0))
+            visual_type, _, _, _, _, query_state = item
+            result.append((visual_type, x, y, w, h, query_state))
+            x += w + gap
+        return result
+
+    slicers = [v for v in visuals if v[0] == "slicer"]
+    cards = [v for v in visuals if v[0] == "card"]
+    middle = sorted([v for v in visuals if v[0] not in ["slicer", "card"] and v[2] < 400], key=lambda v: v[1])
+    bottom = sorted([v for v in visuals if v[0] not in ["slicer", "card"] and v[2] >= 400], key=lambda v: v[1])
+
+    return (
+        [("textbox", 0, 0, 1280, 72, {})]
+        + row(slicers, 84, 64, fixed_width=(width - 2 * gap) // 3)
+        + row(cards, 160, 112)
+        + row(middle, 284, 206)
+        + row(bottom, 502, 202)
+    )
 
 
 def write_page(pages_dir: Path, display_name: str, visuals: list[tuple]) -> str:
@@ -442,11 +827,15 @@ def write_page(pages_dir: Path, display_name: str, visuals: list[tuple]) -> str:
             "displayOption": "FitToPage",
             "height": 720,
             "width": 1280,
+            "objects": pbir_objects({
+                "background": obj(color=Colour(PAGE_BG), transparency=0),
+                "outspace": obj(color=Colour(PAGE_BG), transparency=0),
+            }),
         },
     )
-    for index, visual in enumerate(visuals):
+    for index, visual in enumerate(layout_page(visuals)):
         visual_type, x, y, w, h, query_state = visual
-        write_visual(page_dir, visual_type, x, y, w, h, index, query_state)
+        write_visual(page_dir, visual_type, x, y, w, h, index, query_state, display_name)
     return page_id
 
 
@@ -602,8 +991,26 @@ def write_report() -> None:
                     "name": "CY24SU10",
                     "reportVersionAtImport": "5.55",
                     "type": "SharedResources",
-                }
+                },
+                "customTheme": {
+                    "name": THEME_FILE,
+                    "reportVersionAtImport": "5.55",
+                    "type": "RegisteredResources",
+                },
             },
+            "resourcePackages": [
+                {
+                    "name": "RegisteredResources",
+                    "type": "RegisteredResources",
+                    "items": [
+                        {
+                            "name": THEME_FILE,
+                            "path": THEME_FILE,
+                            "type": "CustomTheme",
+                        }
+                    ],
+                }
+            ],
             "layoutOptimization": "None",
             "settings": {
                 "useStylableVisualContainerHeader": True,
@@ -611,6 +1018,7 @@ def write_report() -> None:
             },
         },
     )
+    write_json(RP / "StaticResources" / "RegisteredResources" / THEME_FILE, report_theme())
     write_json(
         RP / "definition.pbir",
         {
@@ -749,7 +1157,12 @@ def preserve_identifiers(previous: dict[Path, bytes]) -> None:
 
 def visual_key(visual: dict) -> str:
     body = visual["visual"]
-    return json.dumps([body["visualType"], body.get("query", {}).get("queryState", {})], sort_keys=True)
+    state = body.get("query", {}).get("queryState", {})
+    fields = {
+        role: [item.get("queryRef") for item in value.get("projections", [])]
+        for role, value in state.items()
+    }
+    return json.dumps([body["visualType"], fields], sort_keys=True)
 
 
 def main() -> None:

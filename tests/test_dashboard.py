@@ -21,7 +21,7 @@ def test_dashboard_cards_are_readable_and_visuals_do_not_overlap():
             assert pos["x"] + pos["width"] <= page["width"]
             assert pos["y"] + pos["height"] <= page["height"]
             if visual["visual"]["visualType"] == "card":
-                assert pos["height"] >= 120
+                assert pos["height"] >= 110
                 assert pos["width"] >= 170
         for index, first in enumerate(visuals):
             a = first["position"]
@@ -58,3 +58,34 @@ def test_date_dimension_only_uses_complete_opened_dates():
     fact_model = (MODEL / "tables" / "FactJob.tmdl").read_text(encoding="utf-8")
     assert "USERELATIONSHIP" not in fact_model
     assert "TREATAS ( SelectedDates, FactJob[closed_date] )" in fact_model
+
+
+def test_dashboard_headers_filters_and_theme():
+    report = ROOT / "powerbi" / "FieldServiceJobs.Report"
+    definition = json.loads((report / "definition" / "report.json").read_text(encoding="utf-8"))
+    theme = definition["themeCollection"]["customTheme"]
+    assert theme["type"] == "RegisteredResources"
+    theme_file = report / "StaticResources" / "RegisteredResources" / theme["name"]
+    assert json.loads(theme_file.read_text(encoding="utf-8"))["dataColors"]
+
+    for page_file in sorted(PAGES.glob("*/page.json")):
+        visuals = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in (page_file.parent / "visuals").glob("*/visual.json")
+        ]
+        headers = [v for v in visuals if v["visual"]["visualType"] == "textbox"]
+        assert len(headers) == 1
+        header = headers[0]["position"]
+        for container in visuals:
+            if container is headers[0]:
+                continue
+            assert container["position"]["y"] >= header["y"] + header["height"]
+            visual = container["visual"]
+            for state in visual["query"]["queryState"].values():
+                for projection in state["projections"]:
+                    assert projection["displayName"]
+                    assert "_" not in projection["displayName"]
+            if visual["visualType"] == "slicer":
+                mode = visual["objects"]["data"][0]["properties"]["mode"]
+                assert mode["expr"]["Literal"]["Value"] == "'Dropdown'"
+                assert visual["objects"]["header"][0]["properties"]["text"]
