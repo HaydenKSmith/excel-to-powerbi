@@ -8,6 +8,7 @@ opened in Power BI Desktop on Windows before it can be treated as verified.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from pathlib import Path
 
@@ -159,16 +160,25 @@ def partition(table: str, query_name: str, source: str) -> str:
 
 
 def write_expression(name: str, source: str, kind: str, parameter: bool = False) -> str:
-    meta = ""
-    if parameter:
-        meta = ' meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]'
     quoted = f"'{name}'" if " " in name else name
-    lines = [
-        f"expression {quoted} = ```",
-        indent_m(source, 8).rstrip(),
-        f"\t```{meta}",
-        f"\tlineageTag: {guid()}",
-    ]
+    if parameter:
+        # A parameter is written in TMDL's single-line form: the default value
+        # followed by one meta record. The .pq file keeps its own meta record for
+        # readability, so only the quoted default value is taken from it here.
+        # (Adding a second meta after a fenced block that already ends in meta
+        # makes Power BI Desktop reject the project with "Token ';' expected".)
+        value = re.search(r'^\s*("[^"]*")', source, re.M).group(1)
+        lines = [
+            f'expression {quoted} = {value} meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]',
+            f"\tlineageTag: {guid()}",
+        ]
+    else:
+        lines = [
+            f"expression {quoted} = ```",
+            indent_m(source, 8).rstrip(),
+            "\t```",
+            f"\tlineageTag: {guid()}",
+        ]
     if parameter:
         lines.append("\tqueryGroup: Parameters")
     lines.append("")
