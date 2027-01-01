@@ -692,7 +692,7 @@ def write_visual(
                 show=True, fontSize=10, color=Colour(MUTED), fontFamily=FONT,
             ),
         }
-        container["dropShadow"] = obj(show=True, preset="BottomRight", color=Colour("#102A43"), transparency=90)
+        container["border"] = obj(show=True, color=Colour("#CBD5DF"), radius=6)
     elif visual_type == "slicer":
         label = display_name(field_name(state["Values"]["projections"][0]))
         objects = {
@@ -756,6 +756,24 @@ def write_visual(
         objects = report_theme_source_table()
 
     visual["objects"] = pbir_objects(objects)
+    if visual_type == "tableEx":
+        items = state["Values"]["projections"]
+        weights = [
+            1.35 if field_name(item) in ["Avg Turnaround Hours", "Avg Backlog Age Days"]
+            else 1.1 if field_name(item) == "category"
+            else 0.8 if field_name(item) == "Backlog" and page_name == "Overview"
+            else 1.0
+            for item in items
+        ]
+        # Leave room for the table's vertical scrollbar.
+        available = w - 24 - 22
+        visual["objects"]["columnWidth"] = [
+            {
+                "properties": {"value": pbir_value(int(available * weight / sum(weights)))},
+                "selector": {"metadata": item["queryRef"]},
+            }
+            for item, weight in zip(items, weights)
+        ]
     visual["visualContainerObjects"] = pbir_objects(container)
     write_json(page_dir / "visuals" / name / "visual.json", payload)
 
