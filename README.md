@@ -2,6 +2,18 @@
 
 Turning a messy Excel operations tracker into a clean star-schema model and a Power BI dashboard.
 
+![Overview page of the Power BI dashboard](docs/images/screens/overview.png)
+
+## Quick start on Windows
+
+Python 3.10 or later is required ([python.org](https://www.python.org/downloads/)).
+
+Double-click `run.bat` in the repository folder. It creates a virtual environment in `.venv`, installs the requirements, regenerates the messy sample workbook, and runs the Python cleaning pipeline that mirrors the Power Query steps.
+
+When it finishes, open the cleaned tables in `output\`. To see the dashboard, open `powerbi\FieldServiceJobs.pbip` in Power BI Desktop as described below.
+
+The rest of this README describes the project in detail, including manual setup for Windows, Linux and macOS.
+
 A regional field-service team keeps one workbook for job tracking. Each month is a separate tab. Headers drift, dates are typed in several formats, region and category names are free text, and blank rows, totals footers, and duplicate job ids sit in the same sheets. Pivot charts built directly on that workbook break as soon as the next month is copied in.
 
 This project shows a repeatable path from that workbook to a refreshable model:
@@ -171,6 +183,12 @@ python scripts/write_wireframes.py
 ```
 
 `write_pbip.py` rebuilds the TMDL model and PBIR report from `powerquery/` and `dax/measures.dax`. It also writes the report theme and keeps the identifiers of an existing project.
+
+## Related projects
+
+- [excel-to-sql-pipeline](https://github.com/HaydenKSmith/excel-to-sql-pipeline): Load messy Excel workbooks into a validated SQLite or PostgreSQL database.
+- [excel-report-automation](https://github.com/HaydenKSmith/excel-report-automation): Consolidate weekly site timesheets from several Excel workbooks into one validated master workbook.
+- [weekly-email-report](https://github.com/HaydenKSmith/weekly-email-report): Build a weekly operations summary with charts and email it on a schedule.
 
 ## License
 
