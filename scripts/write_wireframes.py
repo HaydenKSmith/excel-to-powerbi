@@ -141,7 +141,7 @@ def star_schema() -> None:
     ax.text(
         0.50,
         0.02,
-        "DimDate is active on opened_date. The closed_date relationship is inactive and is used by Jobs Closed.",
+        "DimDate is related to opened_date. Jobs Closed filters on closed_date with TREATAS.",
         ha="center",
         fontsize=8,
         color=SLATE,

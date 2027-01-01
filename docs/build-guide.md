@@ -47,7 +47,6 @@ On first refresh, approve access to the local Excel file if Desktop prompts.
    - `FactJob[status_key]` → `DimStatus[status_key]`
    - `FactJob[technician_key]` → `DimTechnician[technician_key]`
    - `FactJob[opened_date]` → `DimDate[date]` (active)
-   - `FactJob[closed_date]` → `DimDate[date]` (inactive)
 6. Mark `DimDate` as a date table on `DimDate[date]`.
 7. Sort `DimDate[month_year]` by `month_year_sort`, `month_name` by
    `month_number`, and the label columns on the other dimensions by

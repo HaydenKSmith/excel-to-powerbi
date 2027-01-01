@@ -82,7 +82,7 @@ excel-to-powerbi/
 | `DimStatus` | One row per status | Open through Cancelled |
 | `DimTechnician` | One row per technician | Standardised names |
 
-`DimDate` also has an inactive relationship to `closed_date`. The `Jobs Closed` measure activates it with `USERELATIONSHIP`.
+`Jobs Closed` applies the selected `DimDate` dates to `closed_date` with `TREATAS`. There is no second relationship between the two tables, because open jobs have no closed date and that relationship would add a blank entry to date slicers.
 
 ## Dashboard pages
 
@@ -157,7 +157,7 @@ The commented DAX is in [dax/measures.dax](dax/measures.dax). The main ones:
 | --- | --- |
 | Job Count | Jobs in the current filter context |
 | Backlog | Open, In Progress, or On Hold |
-| Jobs Closed | Closed jobs, using the closed-date relationship |
+| Jobs Closed | Closed jobs, filtered by closed date |
 | Avg Turnaround Hours | Mean turnaround for closed jobs |
 | SLA Met % | Closed jobs that finished within the SLA target |
 | Avg Backlog Age Days | Mean age of open jobs at the snapshot date |
@@ -170,7 +170,7 @@ python scripts/write_pbip.py
 python scripts/write_wireframes.py
 ```
 
-`write_pbip.py` rebuilds the TMDL model and PBIR report from `powerquery/` and `dax/measures.dax`.
+`write_pbip.py` rebuilds the TMDL model and PBIR report from `powerquery/` and `dax/measures.dax`. It also writes the report theme and keeps the identifiers of an existing project.
 
 ## License
 

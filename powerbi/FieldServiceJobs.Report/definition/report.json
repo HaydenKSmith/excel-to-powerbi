@@ -5,8 +5,26 @@
       "name": "CY24SU10",
       "reportVersionAtImport": "5.55",
       "type": "SharedResources"
+    },
+    "customTheme": {
+      "name": "FieldServiceTheme.json",
+      "reportVersionAtImport": "5.55",
+      "type": "RegisteredResources"
     }
   },
+  "resourcePackages": [
+    {
+      "name": "RegisteredResources",
+      "type": "RegisteredResources",
+      "items": [
+        {
+          "name": "FieldServiceTheme.json",
+          "path": "FieldServiceTheme.json",
+          "type": "CustomTheme"
+        }
+      ]
+    }
+  ],
   "layoutOptimization": "None",
   "settings": {
     "useStylableVisualContainerHeader": true,

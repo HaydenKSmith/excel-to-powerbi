@@ -21,8 +21,3 @@ relationship 351b7755-ed81-426e-b41e-d3e030e5c770
 relationship 55613e12-e4b7-4e39-9830-d288651dd21d
 	fromColumn: FactJob.opened_date
 	toColumn: DimDate.date
-
-relationship e95362b5-ef06-48d8-a900-50edc256879a
-	isActive: false
-	fromColumn: FactJob.closed_date
-	toColumn: DimDate.date
