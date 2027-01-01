@@ -1,0 +1,56 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
+  "name": "59b65763f98b41ffb60b",
+  "position": {
+    "x": 16,
+    "y": 120,
+    "z": 7,
+    "width": 760,
+    "height": 280,
+    "tabOrder": 7
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimDate"
+                    }
+                  },
+                  "Property": "month_year"
+                }
+              },
+              "queryRef": "DimDate.month_year",
+              "nativeQueryRef": "month_year"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactJob"
+                    }
+                  },
+                  "Property": "Jobs Opened"
+                }
+              },
+              "queryRef": "FactJob.Jobs Opened",
+              "nativeQueryRef": "Jobs Opened"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

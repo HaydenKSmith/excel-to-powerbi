@@ -1,0 +1,28 @@
+relationship e0d65577-b4e5-4594-8a3d-c025c32532c2
+	fromColumn: FactJob.region_key
+	toColumn: DimRegion.region_key
+
+relationship b926f5fd-9fb0-42b8-af33-1a56f8277ac2
+	fromColumn: FactJob.category_key
+	toColumn: DimCategory.category_key
+
+relationship b2fae493-3f65-49be-bc1d-e8835821cc89
+	fromColumn: FactJob.priority_key
+	toColumn: DimPriority.priority_key
+
+relationship feafecd5-02d0-4107-9215-3d60b76705a5
+	fromColumn: FactJob.status_key
+	toColumn: DimStatus.status_key
+
+relationship 351b7755-ed81-426e-b41e-d3e030e5c770
+	fromColumn: FactJob.technician_key
+	toColumn: DimTechnician.technician_key
+
+relationship 55613e12-e4b7-4e39-9830-d288651dd21d
+	fromColumn: FactJob.opened_date
+	toColumn: DimDate.date
+
+relationship e95362b5-ef06-48d8-a900-50edc256879a
+	isActive: false
+	fromColumn: FactJob.closed_date
+	toColumn: DimDate.date

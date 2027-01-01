@@ -1,0 +1,57 @@
+table DimStatus
+	lineageTag: 6c87ab90-f12b-4e3e-bb19-8ae22cc25bf6
+
+	column status_key
+		dataType: int64
+		isKey
+		isHidden
+		lineageTag: 897560df-dee4-4f59-8b05-67033600dcf6
+		summarizeBy: none
+		sourceColumn: status_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column status
+		dataType: string
+		lineageTag: 948c8771-464c-4de4-bb96-d3a1c60bffeb
+		summarizeBy: none
+		sourceColumn: status
+		sortByColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	column sort_order
+		dataType: int64
+		isHidden
+		lineageTag: a047776c-4649-4f1b-91d3-33150acf2eb1
+		summarizeBy: none
+		sourceColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DimStatus = m
+		mode: import
+		source = ```
+                // Status dimension. sort_order follows the job lifecycle.
+                let
+                    Source = Table.Distinct(Table.SelectColumns(JobsCombined, {"status"})),
+                    WithSort = Table.AddColumn(
+                        Source,
+                        "sort_order",
+                        each
+                            if [status] = "Open" then 1
+                            else if [status] = "In Progress" then 2
+                            else if [status] = "On Hold" then 3
+                            else if [status] = "Closed" then 4
+                            else if [status] = "Cancelled" then 5
+                            else 99,
+                        Int64.Type
+                    ),
+                    Sorted = Table.Sort(WithSort, {{"sort_order", Order.Ascending}}),
+                    WithKey = Table.AddIndexColumn(Sorted, "status_key", 1, 1, Int64.Type),
+                    Reordered = Table.ReorderColumns(WithKey, {"status_key", "status", "sort_order"})
+                in
+                    Reordered
+				```
+
+	annotation PBI_ResultType = Table

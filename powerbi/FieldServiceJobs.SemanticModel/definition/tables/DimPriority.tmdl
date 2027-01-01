@@ -1,0 +1,58 @@
+table DimPriority
+	lineageTag: 05deb00a-de13-4f86-9520-363a7f4e2689
+
+	column priority_key
+		dataType: int64
+		isKey
+		isHidden
+		lineageTag: 600448ed-6a99-4d35-b35c-5045941eea32
+		summarizeBy: none
+		sourceColumn: priority_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column priority
+		dataType: string
+		lineageTag: a09b14a9-0768-44f4-a2a0-e2002fa5332f
+		summarizeBy: none
+		sourceColumn: priority
+		sortByColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	column sort_order
+		dataType: int64
+		isHidden
+		lineageTag: b0370302-4f22-4c35-9f24-9f7ccb5fc40c
+		summarizeBy: none
+		sourceColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DimPriority = m
+		mode: import
+		source = ```
+                // Priority dimension. sort_order keeps Critical above Low in slicers.
+                let
+                    Source = Table.Distinct(Table.SelectColumns(JobsCombined, {"priority"})),
+                    WithKey = Table.AddIndexColumn(Source, "priority_key", 1, 1, Int64.Type),
+                    WithSort = Table.AddColumn(
+                        WithKey,
+                        "sort_order",
+                        each
+                            if [priority] = "Critical" then 1
+                            else if [priority] = "High" then 2
+                            else if [priority] = "Medium" then 3
+                            else if [priority] = "Low" then 4
+                            else 99,
+                        Int64.Type
+                    ),
+                    Sorted = Table.Sort(WithSort, {{"sort_order", Order.Ascending}}),
+                    Rekeyed = Table.RemoveColumns(Sorted, {"priority_key"}),
+                    WithNewKey = Table.AddIndexColumn(Rekeyed, "priority_key", 1, 1, Int64.Type),
+                    Reordered = Table.ReorderColumns(WithNewKey, {"priority_key", "priority", "sort_order"})
+                in
+                    Reordered
+				```
+
+	annotation PBI_ResultType = Table

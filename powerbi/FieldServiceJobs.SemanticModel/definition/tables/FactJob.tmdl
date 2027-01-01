@@ -1,0 +1,377 @@
+table FactJob
+	lineageTag: 6e6e9cd7-11f6-4f3f-af73-fa584ab17bcb
+
+	/// Measures for the field-service operations model.
+	measure 'Job Count' = COUNTROWS ( FactJob )
+		formatString: #,0
+		lineageTag: 0d5fda56-9589-40d0-9df8-f3906d666bae
+
+	/// Jobs that are still Open, In Progress, or On Hold.
+	measure 'Open Jobs' =
+			CALCULATE (
+			    [Job Count],
+			    FactJob[is_open] = TRUE ()
+			)
+		formatString: #,0
+		lineageTag: 6f0d586f-e78e-4be6-9496-554901ecbee2
+
+	/// Jobs marked Closed. Cancelled jobs are excluded.
+	measure 'Closed Jobs' =
+			CALCULATE (
+			    [Job Count],
+			    FactJob[is_closed] = TRUE ()
+			)
+		formatString: #,0
+		lineageTag: 84e28ece-702c-4a0f-bd61-5c1882f290a9
+
+	/// Jobs cancelled before completion.
+	measure 'Cancelled Jobs' =
+			CALCULATE (
+			    [Job Count],
+			    FactJob[is_cancelled] = TRUE ()
+			)
+		formatString: #,0
+		lineageTag: cb41f9fa-54b2-4725-92c3-387aa8fc9c4a
+
+	/// Current backlog. Same grain as Open Jobs; named for dashboard cards.
+	measure Backlog = [Open Jobs]
+		formatString: #,0
+		lineageTag: 5e2d0978-ae49-4d55-b474-5caa2afb5868
+
+	/// Jobs opened in the selected dates. DimDate is related to opened_date.
+	measure 'Jobs Opened' = [Job Count]
+		formatString: #,0
+		lineageTag: 9d2b72e2-dbce-4e7d-b8e3-b2d305cb4b33
+
+	/// Jobs closed in the selected dates. Uses the inactive closed-date relationship.
+	measure 'Jobs Closed' =
+			CALCULATE (
+			    [Closed Jobs],
+			    USERELATIONSHIP ( FactJob[closed_date], DimDate[date] )
+			)
+		formatString: #,0
+		lineageTag: 188f8f75-53c2-4923-b73d-4b4d97678398
+
+	/// Average turnaround for closed jobs, in hours.
+	measure 'Avg Turnaround Hours' =
+			CALCULATE (
+			    AVERAGE ( FactJob[turnaround_hours] ),
+			    FactJob[is_closed] = TRUE ()
+			)
+		formatString: #,0.0
+		lineageTag: ce3b26a9-5e17-4b97-809a-763fedf1282c
+
+	/// Average turnaround in days, for cards that should not show large hour values.
+	measure 'Avg Turnaround Days' = DIVIDE ( [Avg Turnaround Hours], 24 )
+		formatString: #,0.0
+		lineageTag: 275adead-f2cb-4f9b-87d9-50b4b813ea57
+
+	/// Median is less sensitive to a few long-running repairs.
+	measure 'Median Turnaround Hours' =
+			CALCULATE (
+			    MEDIAN ( FactJob[turnaround_hours] ),
+			    FactJob[is_closed] = TRUE ()
+			)
+		formatString: #,0.0
+		lineageTag: 26ebde80-fa07-4e84-b925-1a6599e12f2f
+
+	/// Closed jobs that have a usable turnaround and SLA result.
+	measure 'SLA Eligible Jobs' =
+			CALCULATE (
+			    [Job Count],
+			    FactJob[is_closed] = TRUE (),
+			    NOT ISBLANK ( FactJob[sla_met] )
+			)
+		formatString: #,0
+		lineageTag: 581f4488-adc7-4516-9839-5dca5d9a74da
+
+	/// Closed jobs that finished within the SLA target.
+	measure 'SLA Met Jobs' =
+			CALCULATE (
+			    [Job Count],
+			    FactJob[sla_met] = TRUE ()
+			)
+		formatString: #,0
+		lineageTag: 29dde841-dd76-46dd-a0d4-830bda11d2fe
+
+	/// Closed jobs that missed the SLA target.
+	measure 'SLA Missed Jobs' =
+			CALCULATE (
+			    [Job Count],
+			    FactJob[sla_met] = FALSE ()
+			)
+		formatString: #,0
+		lineageTag: 89aefae2-b65d-42c3-9842-9e705f387a78
+
+	/// Share of eligible closed jobs that met SLA.
+	measure 'SLA Met %' = DIVIDE ( [SLA Met Jobs], [SLA Eligible Jobs] )
+		formatString: 0.0%
+		lineageTag: a9f35229-d836-4880-b7d1-ad8e6987b9c7
+
+	/// Average age of the current backlog, in days, as of the snapshot used in Power Query.
+	measure 'Avg Backlog Age Days' =
+			CALCULATE (
+			    AVERAGE ( FactJob[age_days] ),
+			    FactJob[is_open] = TRUE ()
+			)
+		formatString: #,0.0
+		lineageTag: f65b94a2-fa1b-4b89-80e6-a2561a6bb69f
+
+	/// Open jobs that have already been waiting more than a week.
+	measure 'Backlog Over 7 Days' =
+			CALCULATE (
+			    [Open Jobs],
+			    FactJob[age_days] > 7
+			)
+		formatString: #,0
+		lineageTag: 59425a2f-b4d5-4aaf-8c17-4c620cb48cc4
+
+	/// Open jobs with Critical priority. Useful as a warning card.
+	measure 'Critical Open Jobs' =
+			CALCULATE (
+			    [Open Jobs],
+			    DimPriority[priority] = "Critical"
+			)
+		formatString: #,0
+		lineageTag: ede010e1-9c52-4a24-b8d4-88d53dabed2b
+
+	/// SLA Met % for the same period last year, using the opened-date relationship.
+	measure 'SLA Met % PY' =
+			CALCULATE (
+			    [SLA Met %],
+			    SAMEPERIODLASTYEAR ( DimDate[date] )
+			)
+		formatString: 0.0%
+		lineageTag: 608010ec-d925-4ea0-9265-4a23ce0fa55d
+
+	column job_key
+		dataType: int64
+		isHidden
+		lineageTag: 52093361-9a99-4513-886e-d70e04c12384
+		summarizeBy: none
+		sourceColumn: job_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column job_id
+		dataType: string
+		lineageTag: 8f2ee2ad-847f-4ca7-bf4d-28a58e9718c1
+		summarizeBy: none
+		sourceColumn: job_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column opened_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 7c25073e-f43a-47e9-993b-392b79146902
+		summarizeBy: none
+		sourceColumn: opened_date
+
+		annotation SummarizationSetBy = Automatic
+		annotation UnderlyingDateTimeDataType = Date
+
+	column closed_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 2db3c05f-1a1c-49c0-a2dd-75b367897863
+		summarizeBy: none
+		sourceColumn: closed_date
+
+		annotation SummarizationSetBy = Automatic
+		annotation UnderlyingDateTimeDataType = Date
+
+	column opened_date_key
+		dataType: int64
+		isHidden
+		lineageTag: ffb0fe7b-a2bd-4f7b-96a9-02b176b27627
+		summarizeBy: none
+		sourceColumn: opened_date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column closed_date_key
+		dataType: int64
+		isHidden
+		lineageTag: 150d3c61-f693-4c76-a5fb-90fb41afbaf9
+		summarizeBy: none
+		sourceColumn: closed_date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column region_key
+		dataType: int64
+		isHidden
+		lineageTag: cf24ae33-fa29-48e0-be48-9d4cce5b295d
+		summarizeBy: none
+		sourceColumn: region_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column category_key
+		dataType: int64
+		isHidden
+		lineageTag: 78e60957-eeab-468c-a589-f9c11d861be6
+		summarizeBy: none
+		sourceColumn: category_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column priority_key
+		dataType: int64
+		isHidden
+		lineageTag: 584c466e-a945-475d-86a4-646c22b68a6a
+		summarizeBy: none
+		sourceColumn: priority_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column status_key
+		dataType: int64
+		isHidden
+		lineageTag: b501283a-2030-499d-8e8e-e2d068f442b6
+		summarizeBy: none
+		sourceColumn: status_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column technician_key
+		dataType: int64
+		isHidden
+		lineageTag: b5405c38-cafe-45c3-89b1-9a9c5911a447
+		summarizeBy: none
+		sourceColumn: technician_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column sla_hours
+		dataType: int64
+		formatString: #,0
+		lineageTag: 6d55c2d1-8dd3-42f5-818f-46b9efb6726b
+		summarizeBy: none
+		sourceColumn: sla_hours
+
+		annotation SummarizationSetBy = Automatic
+
+	column turnaround_hours
+		dataType: double
+		formatString: #,0.0
+		lineageTag: 73c55ab1-29ea-4650-89de-24771ae9adac
+		summarizeBy: none
+		sourceColumn: turnaround_hours
+
+		annotation SummarizationSetBy = Automatic
+
+	column sla_met
+		dataType: boolean
+		lineageTag: 81dd547c-3df5-46f5-b529-18e1beb973e7
+		summarizeBy: none
+		sourceColumn: sla_met
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_open
+		dataType: boolean
+		lineageTag: abfb9d46-7331-4b9d-8955-67f33a279e60
+		summarizeBy: none
+		sourceColumn: is_open
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_closed
+		dataType: boolean
+		lineageTag: 0dc7d5df-972c-45c8-b655-8f6ee0dc356f
+		summarizeBy: none
+		sourceColumn: is_closed
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_cancelled
+		dataType: boolean
+		lineageTag: d1b9279a-6dd7-42e1-8bff-9db26b9db5f8
+		summarizeBy: none
+		sourceColumn: is_cancelled
+
+		annotation SummarizationSetBy = Automatic
+
+	column age_days
+		dataType: int64
+		formatString: #,0
+		lineageTag: 6b743aed-3946-4c76-86e5-bfcb84876080
+		summarizeBy: none
+		sourceColumn: age_days
+
+		annotation SummarizationSetBy = Automatic
+
+	column source_sheet
+		dataType: string
+		lineageTag: b8ccd800-7f7c-4081-afc1-b04fe24daa44
+		summarizeBy: none
+		sourceColumn: source_sheet
+
+		annotation SummarizationSetBy = Automatic
+
+	column notes
+		dataType: string
+		lineageTag: 90d90577-2d36-4b14-8f13-4f0e005cf641
+		summarizeBy: none
+		sourceColumn: notes
+
+		annotation SummarizationSetBy = Automatic
+
+	partition FactJob = m
+		mode: import
+		source = ```
+                // Fact table: one row per job, with surrogate keys for each dimension.
+                // Disable load on JobsCombined after this query is in place, or keep it as
+                // a staging query with load disabled.
+                let
+                    Source = JobsCombined,
+                    AddJobKey = Table.AddIndexColumn(Source, "job_key", 1, 1, Int64.Type),
+                    MergeRegion = Table.NestedJoin(AddJobKey, {"region"}, DimRegion, {"region"}, "RegionJoin", JoinKind.LeftOuter),
+                    ExpandRegion = Table.ExpandTableColumn(MergeRegion, "RegionJoin", {"region_key"}, {"region_key"}),
+                    MergeCategory = Table.NestedJoin(ExpandRegion, {"category"}, DimCategory, {"category"}, "CategoryJoin", JoinKind.LeftOuter),
+                    ExpandCategory = Table.ExpandTableColumn(MergeCategory, "CategoryJoin", {"category_key"}, {"category_key"}),
+                    MergePriority = Table.NestedJoin(ExpandCategory, {"priority"}, DimPriority, {"priority"}, "PriorityJoin", JoinKind.LeftOuter),
+                    ExpandPriority = Table.ExpandTableColumn(MergePriority, "PriorityJoin", {"priority_key"}, {"priority_key"}),
+                    MergeStatus = Table.NestedJoin(ExpandPriority, {"status"}, DimStatus, {"status"}, "StatusJoin", JoinKind.LeftOuter),
+                    ExpandStatus = Table.ExpandTableColumn(MergeStatus, "StatusJoin", {"status_key"}, {"status_key"}),
+                    MergeTech = Table.NestedJoin(ExpandStatus, {"technician"}, DimTechnician, {"technician"}, "TechJoin", JoinKind.LeftOuter),
+                    ExpandTech = Table.ExpandTableColumn(MergeTech, "TechJoin", {"technician_key"}, {"technician_key"}),
+                    OpenedKey = Table.AddColumn(ExpandTech, "opened_date_key", each Date.Year([opened_date]) * 10000 + Date.Month([opened_date]) * 100 + Date.Day([opened_date]), Int64.Type),
+                    ClosedKey = Table.AddColumn(
+                        OpenedKey,
+                        "closed_date_key",
+                        each if [closed_date] = null then null else Date.Year([closed_date]) * 10000 + Date.Month([closed_date]) * 100 + Date.Day([closed_date]),
+                        Int64.Type
+                    ),
+                    Selected = Table.SelectColumns(
+                        ClosedKey,
+                        {
+                            "job_key",
+                            "job_id",
+                            "opened_date",
+                            "closed_date",
+                            "opened_date_key",
+                            "closed_date_key",
+                            "region_key",
+                            "category_key",
+                            "priority_key",
+                            "status_key",
+                            "technician_key",
+                            "sla_hours",
+                            "turnaround_hours",
+                            "sla_met",
+                            "is_open",
+                            "is_closed",
+                            "is_cancelled",
+                            "age_days",
+                            "source_sheet",
+                            "notes"
+                        }
+                    )
+                in
+                    Selected
+				```
+
+	annotation PBI_ResultType = Table
