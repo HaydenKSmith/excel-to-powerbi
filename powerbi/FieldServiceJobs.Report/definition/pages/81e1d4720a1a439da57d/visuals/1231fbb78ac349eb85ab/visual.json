@@ -1,0 +1,38 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
+  "name": "1231fbb78ac349eb85ab",
+  "position": {
+    "x": 900,
+    "y": 16,
+    "z": 4,
+    "width": 176,
+    "height": 88,
+    "tabOrder": 4
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactJob"
+                    }
+                  },
+                  "Property": "Backlog Over 7 Days"
+                }
+              },
+              "queryRef": "FactJob.Backlog Over 7 Days",
+              "nativeQueryRef": "Backlog Over 7 Days"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

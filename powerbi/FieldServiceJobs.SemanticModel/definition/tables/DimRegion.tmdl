@@ -1,0 +1,57 @@
+table DimRegion
+	lineageTag: da279194-4c66-4dd0-ba6f-ffd3c57028e8
+
+	column region_key
+		dataType: int64
+		isKey
+		isHidden
+		lineageTag: c6f1315d-a36f-4c92-a75b-c598e9ae84e2
+		summarizeBy: none
+		sourceColumn: region_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column region
+		dataType: string
+		lineageTag: c87ad4ab-911e-4310-9ce0-ad81780714ac
+		summarizeBy: none
+		sourceColumn: region
+		sortByColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	column sort_order
+		dataType: int64
+		isHidden
+		lineageTag: 130961bd-6f93-40d0-a1f5-0b8040f7cfac
+		summarizeBy: none
+		sourceColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DimRegion = m
+		mode: import
+		source = ```
+                // Region dimension built from the cleaned job list.
+                let
+                    Source = Table.Distinct(Table.SelectColumns(JobsCombined, {"region"})),
+                    Sorted = Table.Sort(Source, {{"region", Order.Ascending}}),
+                    WithKey = Table.AddIndexColumn(Sorted, "region_key", 1, 1, Int64.Type),
+                    WithSort = Table.AddColumn(
+                        WithKey,
+                        "sort_order",
+                        each
+                            if [region] = "Central" then 1
+                            else if [region] = "East" then 2
+                            else if [region] = "North" then 3
+                            else if [region] = "South" then 4
+                            else if [region] = "West" then 5
+                            else 99,
+                        Int64.Type
+                    ),
+                    Reordered = Table.ReorderColumns(WithSort, {"region_key", "region", "sort_order"})
+                in
+                    Reordered
+				```
+
+	annotation PBI_ResultType = Table

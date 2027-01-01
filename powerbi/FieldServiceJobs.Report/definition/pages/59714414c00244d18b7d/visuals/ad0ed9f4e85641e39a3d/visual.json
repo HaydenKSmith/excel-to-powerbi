@@ -1,0 +1,38 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
+  "name": "ad0ed9f4e85641e39a3d",
+  "position": {
+    "x": 1124,
+    "y": 16,
+    "z": 6,
+    "width": 140,
+    "height": 88,
+    "tabOrder": 6
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactJob"
+                    }
+                  },
+                  "Property": "Avg Turnaround Hours"
+                }
+              },
+              "queryRef": "FactJob.Avg Turnaround Hours",
+              "nativeQueryRef": "Avg Turnaround Hours"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

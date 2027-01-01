@@ -1,0 +1,635 @@
+"""Write the Power BI Project (PBIP) files from the Power Query and DAX sources.
+
+The generated project is text-based so it can be reviewed on Linux. JSON files
+are checked against the published Fabric schemas. The project still has to be
+opened in Power BI Desktop on Windows before it can be treated as verified.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PQ = ROOT / "powerquery"
+DAX = ROOT / "dax" / "measures.dax"
+PBIP_ROOT = ROOT / "powerbi"
+MODEL_NAME = "FieldServiceJobs"
+SM = PBIP_ROOT / f"{MODEL_NAME}.SemanticModel"
+RP = PBIP_ROOT / f"{MODEL_NAME}.Report"
+
+
+def guid() -> str:
+    return str(uuid.uuid4())
+
+
+def write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def read_pq(name: str) -> str:
+    text = (PQ / name).read_text(encoding="utf-8")
+    # Drop leading comment-only lines? Keep comments: Power Query allows //.
+    return text.strip() + "\n"
+
+
+def indent_m(source: str, spaces: int = 16) -> str:
+    pad = " " * spaces
+    return "\n".join(pad + line if line else pad.rstrip() for line in source.splitlines())
+
+
+def tmdl_column(
+    name: str,
+    data_type: str,
+    source: str | None = None,
+    fmt: str | None = None,
+    hidden: bool = False,
+    key: bool = False,
+    sort_by: str | None = None,
+    date: bool = False,
+) -> str:
+    quoted = f"'{name}'" if " " in name else name
+    lines = [f"\tcolumn {quoted}", f"\t\tdataType: {data_type}"]
+    if key:
+        lines.append("\t\tisKey")
+    if hidden:
+        lines.append("\t\tisHidden")
+    if fmt:
+        lines.append(f"\t\tformatString: {fmt}")
+    lines.append(f"\t\tlineageTag: {guid()}")
+    lines.append("\t\tsummarizeBy: none")
+    source_name = source or name
+    source_quoted = f'"{source_name}"' if " " in source_name else source_name
+    lines.append(f"\t\tsourceColumn: {source_quoted}")
+    if sort_by:
+        sort_quoted = f"'{sort_by}'" if " " in sort_by else sort_by
+        lines.append(f"\t\tsortByColumn: {sort_quoted}")
+    lines.append("")
+    lines.append("\t\tannotation SummarizationSetBy = Automatic")
+    if date:
+        lines.append("\t\tannotation UnderlyingDateTimeDataType = Date")
+    return "\n".join(lines)
+
+
+def tmdl_measure(name: str, expression: str, fmt: str | None, comment: str) -> str:
+    quoted = f"'{name}'" if " " in name or "%" in name else name
+    expr_lines = expression.strip().splitlines()
+    if len(expr_lines) == 1:
+        body = f"\tmeasure {quoted} = {expr_lines[0]}"
+    else:
+        body = f"\tmeasure {quoted} = {expr_lines[0]}\n" + "\n".join("\t\t\t" + line for line in expr_lines[1:])
+    extra = [f"\t\t/// {comment}", body]
+    # The docstring must come before the measure in TMDL. Rebuild.
+    block = [f"\t/// {comment}"]
+    if len(expr_lines) == 1:
+        block.append(f"\tmeasure {quoted} = {expr_lines[0]}")
+    else:
+        block.append(f"\tmeasure {quoted} =")
+        for line in expr_lines:
+            block.append(f"\t\t\t{line}")
+    if fmt:
+        block.append(f"\t\tformatString: {fmt}")
+    block.append(f"\t\tlineageTag: {guid()}")
+    return "\n".join(block)
+
+
+def parse_measures(path: Path) -> list[tuple[str, str, str]]:
+    """Return (name, expression, comment) from measures.dax."""
+    text = path.read_text(encoding="utf-8")
+    blocks = []
+    comment = ""
+    current_name = None
+    current_expr: list[str] = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if line.startswith("//"):
+            if current_name is None and not comment:
+                comment = line[2:].strip()
+            continue
+        if not line.strip():
+            if current_name is not None:
+                blocks.append((current_name, "\n".join(current_expr).strip(), comment))
+                current_name = None
+                current_expr = []
+                comment = ""
+            continue
+        if current_name is None and "=" in line:
+            current_name, first = line.split("=", 1)
+            current_name = current_name.strip()
+            current_expr = [first.strip()] if first.strip() else []
+        elif current_name is not None:
+            current_expr.append(line)
+    if current_name is not None:
+        blocks.append((current_name, "\n".join(current_expr).strip(), comment))
+    return blocks
+
+
+MEASURE_FORMATS = {
+    "Job Count": "#,0",
+    "Open Jobs": "#,0",
+    "Closed Jobs": "#,0",
+    "Cancelled Jobs": "#,0",
+    "Backlog": "#,0",
+    "Jobs Opened": "#,0",
+    "Jobs Closed": "#,0",
+    "Avg Turnaround Hours": "#,0.0",
+    "Avg Turnaround Days": "#,0.0",
+    "Median Turnaround Hours": "#,0.0",
+    "SLA Eligible Jobs": "#,0",
+    "SLA Met Jobs": "#,0",
+    "SLA Missed Jobs": "#,0",
+    "SLA Met %": "0.0%",
+    "Avg Backlog Age Days": "#,0.0",
+    "Backlog Over 7 Days": "#,0",
+    "Critical Open Jobs": "#,0",
+    "SLA Met % PY": "0.0%",
+}
+
+
+def partition(table: str, query_name: str, source: str) -> str:
+    return (
+        f"\tpartition {table} = m\n"
+        f"\t\tmode: import\n"
+        f"\t\tsource = ```\n"
+        f"{indent_m(source)}\n"
+        f"\t\t\t\t```\n"
+    )
+
+
+def write_expression(name: str, source: str, kind: str, parameter: bool = False) -> str:
+    meta = ""
+    if parameter:
+        meta = ' meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]'
+    quoted = f"'{name}'" if " " in name else name
+    lines = [
+        f"expression {quoted} = ```",
+        indent_m(source, 8).rstrip(),
+        f"\t```{meta}",
+        f"\tlineageTag: {guid()}",
+    ]
+    if parameter:
+        lines.append("\tqueryGroup: Parameters")
+    lines.append("")
+    lines.append(f"\tannotation PBI_ResultType = {kind}")
+    return "\n".join(lines)
+
+
+def write_model() -> None:
+    definition = SM / "definition"
+    tables = definition / "tables"
+    tables.mkdir(parents=True, exist_ok=True)
+
+    (definition / "database.tmdl").write_text("database\n\tcompatibilityLevel: 1567\n", encoding="utf-8")
+
+    expressions = [
+        write_expression("WorkbookPath", read_pq("00_WorkbookPath.pq"), "Text", parameter=True),
+        write_expression("fnParseDate", read_pq("01_fnParseDate.pq"), "Function"),
+        write_expression("fnStandardiseLabel", read_pq("02_fnStandardiseLabel.pq"), "Function"),
+        write_expression("fnCleanJobSheet", read_pq("03_fnCleanJobSheet.pq"), "Function"),
+        write_expression("JobsCombined", read_pq("04_JobsCombined.pq"), "Table"),
+    ]
+    (definition / "expressions.tmdl").write_text("\n\n".join(expressions) + "\n", encoding="utf-8")
+
+    measures = parse_measures(DAX)
+    measure_tmdl = "\n\n".join(
+        tmdl_measure(name, expr, MEASURE_FORMATS.get(name), comment or name)
+        for name, expr, comment in measures
+    )
+
+    fact_columns = "\n\n".join(
+        [
+            tmdl_column("job_key", "int64", hidden=True),
+            tmdl_column("job_id", "string"),
+            tmdl_column("opened_date", "dateTime", fmt="yyyy-mm-dd", date=True),
+            tmdl_column("closed_date", "dateTime", fmt="yyyy-mm-dd", date=True),
+            tmdl_column("opened_date_key", "int64", hidden=True),
+            tmdl_column("closed_date_key", "int64", hidden=True),
+            tmdl_column("region_key", "int64", hidden=True),
+            tmdl_column("category_key", "int64", hidden=True),
+            tmdl_column("priority_key", "int64", hidden=True),
+            tmdl_column("status_key", "int64", hidden=True),
+            tmdl_column("technician_key", "int64", hidden=True),
+            tmdl_column("sla_hours", "int64", fmt="#,0"),
+            tmdl_column("turnaround_hours", "double", fmt="#,0.0"),
+            tmdl_column("sla_met", "boolean"),
+            tmdl_column("is_open", "boolean"),
+            tmdl_column("is_closed", "boolean"),
+            tmdl_column("is_cancelled", "boolean"),
+            tmdl_column("age_days", "int64", fmt="#,0"),
+            tmdl_column("source_sheet", "string"),
+            tmdl_column("notes", "string"),
+        ]
+    )
+    fact = (
+        f"table FactJob\n\tlineageTag: {guid()}\n\n"
+        f"{measure_tmdl}\n\n"
+        f"{fact_columns}\n\n"
+        f"{partition('FactJob', 'FactJob', read_pq('05_FactJob.pq'))}\n"
+        f"\tannotation PBI_ResultType = Table\n"
+    )
+    (tables / "FactJob.tmdl").write_text(fact, encoding="utf-8")
+
+    def dim_table(table: str, pq_file: str, columns: list[str], date_table: bool = False) -> None:
+        header = f"table {table}\n\tlineageTag: {guid()}\n"
+        if date_table:
+            header += "\tdataCategory: Time\n"
+        body = "\n\n".join(columns)
+        text = f"{header}\n{body}\n\n{partition(table, table, read_pq(pq_file))}\n\tannotation PBI_ResultType = Table\n"
+        (tables / f"{table}.tmdl").write_text(text, encoding="utf-8")
+
+    dim_table(
+        "DimRegion",
+        "06_DimRegion.pq",
+        [
+            tmdl_column("region_key", "int64", hidden=True, key=True),
+            tmdl_column("region", "string", sort_by="sort_order"),
+            tmdl_column("sort_order", "int64", hidden=True),
+        ],
+    )
+    dim_table(
+        "DimCategory",
+        "07_DimCategory.pq",
+        [
+            tmdl_column("category_key", "int64", hidden=True, key=True),
+            tmdl_column("category", "string", sort_by="sort_order"),
+            tmdl_column("sort_order", "int64", hidden=True),
+        ],
+    )
+    dim_table(
+        "DimPriority",
+        "08_DimPriority.pq",
+        [
+            tmdl_column("priority_key", "int64", hidden=True, key=True),
+            tmdl_column("priority", "string", sort_by="sort_order"),
+            tmdl_column("sort_order", "int64", hidden=True),
+        ],
+    )
+    dim_table(
+        "DimStatus",
+        "09_DimStatus.pq",
+        [
+            tmdl_column("status_key", "int64", hidden=True, key=True),
+            tmdl_column("status", "string", sort_by="sort_order"),
+            tmdl_column("sort_order", "int64", hidden=True),
+        ],
+    )
+    dim_table(
+        "DimTechnician",
+        "10_DimTechnician.pq",
+        [
+            tmdl_column("technician_key", "int64", hidden=True, key=True),
+            tmdl_column("technician", "string"),
+        ],
+    )
+    dim_table(
+        "DimDate",
+        "11_DimDate.pq",
+        [
+            tmdl_column("date_key", "int64", hidden=True),
+            tmdl_column("date", "dateTime", fmt="yyyy-mm-dd", key=True, date=True),
+            tmdl_column("year", "int64", fmt="0"),
+            tmdl_column("quarter_number", "int64", fmt="0", hidden=True),
+            tmdl_column("quarter", "string"),
+            tmdl_column("month_number", "int64", fmt="0", hidden=True),
+            tmdl_column("month_name", "string", sort_by="month_number"),
+            tmdl_column("month_year", "string", sort_by="month_year_sort"),
+            tmdl_column("month_year_sort", "int64", fmt="0", hidden=True),
+            tmdl_column("day_of_week_number", "int64", fmt="0", hidden=True),
+            tmdl_column("day_of_week", "string", sort_by="day_of_week_number"),
+        ],
+        date_table=True,
+    )
+
+    relationships = "\n\n".join(
+        [
+            f"relationship {guid()}\n\tfromColumn: FactJob.region_key\n\ttoColumn: DimRegion.region_key",
+            f"relationship {guid()}\n\tfromColumn: FactJob.category_key\n\ttoColumn: DimCategory.category_key",
+            f"relationship {guid()}\n\tfromColumn: FactJob.priority_key\n\ttoColumn: DimPriority.priority_key",
+            f"relationship {guid()}\n\tfromColumn: FactJob.status_key\n\ttoColumn: DimStatus.status_key",
+            f"relationship {guid()}\n\tfromColumn: FactJob.technician_key\n\ttoColumn: DimTechnician.technician_key",
+            f"relationship {guid()}\n\tfromColumn: FactJob.opened_date\n\ttoColumn: DimDate.date",
+            (
+                f"relationship {guid()}\n"
+                f"\tisActive: false\n"
+                f"\tfromColumn: FactJob.closed_date\n"
+                f"\ttoColumn: DimDate.date"
+            ),
+        ]
+    )
+    (definition / "relationships.tmdl").write_text(relationships + "\n", encoding="utf-8")
+
+    model = """model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	discourageImplicitMeasures
+	sourceQueryCulture: en-GB
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+queryGroup Parameters
+
+	annotation PBI_QueryGroupOrder = 0
+
+annotation PBI_QueryOrder = ["WorkbookPath","fnParseDate","fnStandardiseLabel","fnCleanJobSheet","JobsCombined","DimRegion","DimCategory","DimPriority","DimStatus","DimTechnician","DimDate","FactJob"]
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+ref table FactJob
+ref table DimRegion
+ref table DimCategory
+ref table DimPriority
+ref table DimStatus
+ref table DimTechnician
+ref table DimDate
+ref expression WorkbookPath
+ref expression fnParseDate
+ref expression fnStandardiseLabel
+ref expression fnCleanJobSheet
+ref expression JobsCombined
+"""
+    (definition / "model.tmdl").write_text(model, encoding="utf-8")
+
+    write_json(
+        SM / "definition.pbism",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/semanticModel/definitionProperties/1.0.0/schema.json",
+            "version": "4.2",
+            "settings": {},
+        },
+    )
+    write_json(
+        SM / ".platform",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+            "metadata": {"type": "SemanticModel", "displayName": MODEL_NAME},
+            "config": {"version": "2.0", "logicalId": guid()},
+        },
+    )
+
+
+def visual_name() -> str:
+    return uuid.uuid4().hex[:20]
+
+
+def column_field(entity: str, prop: str) -> dict:
+    return {
+        "Column": {
+            "Expression": {"SourceRef": {"Entity": entity}},
+            "Property": prop,
+        }
+    }
+
+
+def measure_field(entity: str, prop: str) -> dict:
+    return {
+        "Measure": {
+            "Expression": {"SourceRef": {"Entity": entity}},
+            "Property": prop,
+        }
+    }
+
+
+def projection(field: dict, query_ref: str, native: str) -> dict:
+    return {"field": field, "queryRef": query_ref, "nativeQueryRef": native}
+
+
+def write_visual(page_dir: Path, visual_type: str, x: int, y: int, w: int, h: int, z: int, query_state: dict) -> None:
+    name = visual_name()
+    payload = {
+        "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
+        "name": name,
+        "position": {"x": x, "y": y, "z": z, "width": w, "height": h, "tabOrder": z},
+        "visual": {
+            "visualType": visual_type,
+            "query": {"queryState": query_state},
+            "drillFilterOtherVisuals": True,
+        },
+    }
+    write_json(page_dir / "visuals" / name / "visual.json", payload)
+
+
+def write_page(pages_dir: Path, display_name: str, visuals: list[tuple]) -> str:
+    page_id = uuid.uuid4().hex[:20]
+    page_dir = pages_dir / page_id
+    write_json(
+        page_dir / "page.json",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/1.0.0/schema.json",
+            "name": page_id,
+            "displayName": display_name,
+            "displayOption": "FitToPage",
+            "height": 720,
+            "width": 1280,
+        },
+    )
+    for index, visual in enumerate(visuals):
+        visual_type, x, y, w, h, query_state = visual
+        write_visual(page_dir, visual_type, x, y, w, h, index, query_state)
+    return page_id
+
+
+def slicer(entity: str, prop: str) -> dict:
+    return {"Values": {"projections": [projection(column_field(entity, prop), f"{entity}.{prop}", prop)]}}
+
+
+def card(measure: str) -> dict:
+    return {"Values": {"projections": [projection(measure_field("FactJob", measure), f"FactJob.{measure}", measure)]}}
+
+
+def chart(category_entity: str, category_prop: str, measure: str, series: tuple[str, str] | None = None) -> dict:
+    state = {
+        "Category": {
+            "projections": [
+                projection(column_field(category_entity, category_prop), f"{category_entity}.{category_prop}", category_prop)
+            ]
+        },
+        "Y": {"projections": [projection(measure_field("FactJob", measure), f"FactJob.{measure}", measure)]},
+    }
+    if series:
+        entity, prop = series
+        state["Series"] = {"projections": [projection(column_field(entity, prop), f"{entity}.{prop}", prop)]}
+    return state
+
+
+def table_values(fields: list[tuple[str, str, str]]) -> dict:
+    projections = []
+    for kind, entity, prop in fields:
+        field = measure_field(entity, prop) if kind == "measure" else column_field(entity, prop)
+        projections.append(projection(field, f"{entity}.{prop}", prop))
+    return {"Values": {"projections": projections}}
+
+
+def write_report() -> None:
+    definition = RP / "definition"
+    pages_dir = definition / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+
+    overview = write_page(
+        pages_dir,
+        "Overview",
+        [
+            ("slicer", 16, 16, 200, 88, slicer("DimDate", "month_year")),
+            ("slicer", 228, 16, 200, 88, slicer("DimRegion", "region")),
+            ("slicer", 440, 16, 200, 88, slicer("DimCategory", "category")),
+            ("card", 656, 16, 148, 88, card("Job Count")),
+            ("card", 812, 16, 148, 88, card("Backlog")),
+            ("card", 968, 16, 148, 88, card("SLA Met %")),
+            ("card", 1124, 16, 140, 88, card("Avg Turnaround Hours")),
+            ("lineChart", 16, 120, 760, 280, chart("DimDate", "month_year", "Jobs Opened")),
+            ("clusteredBarChart", 792, 120, 472, 280, chart("DimRegion", "region", "SLA Met %")),
+            ("clusteredColumnChart", 16, 416, 616, 288, chart("DimCategory", "category", "Job Count")),
+            (
+                "tableEx",
+                648,
+                416,
+                616,
+                288,
+                table_values(
+                    [
+                        ("column", "DimRegion", "region"),
+                        ("measure", "FactJob", "Job Count"),
+                        ("measure", "FactJob", "Backlog"),
+                        ("measure", "FactJob", "SLA Met %"),
+                        ("measure", "FactJob", "Avg Turnaround Hours"),
+                    ]
+                ),
+            ),
+        ],
+    )
+    backlog = write_page(
+        pages_dir,
+        "Backlog",
+        [
+            ("slicer", 16, 16, 240, 88, slicer("DimRegion", "region")),
+            ("slicer", 268, 16, 240, 88, slicer("DimPriority", "priority")),
+            ("card", 524, 16, 176, 88, card("Backlog")),
+            ("card", 712, 16, 176, 88, card("Avg Backlog Age Days")),
+            ("card", 900, 16, 176, 88, card("Backlog Over 7 Days")),
+            ("card", 1088, 16, 176, 88, card("Critical Open Jobs")),
+            ("clusteredBarChart", 16, 120, 616, 280, chart("DimRegion", "region", "Backlog")),
+            ("clusteredColumnChart", 648, 120, 616, 280, chart("DimStatus", "status", "Open Jobs")),
+            (
+                "tableEx",
+                16,
+                416,
+                1248,
+                288,
+                table_values(
+                    [
+                        ("column", "DimRegion", "region"),
+                        ("column", "DimCategory", "category"),
+                        ("column", "DimPriority", "priority"),
+                        ("measure", "FactJob", "Backlog"),
+                        ("measure", "FactJob", "Avg Backlog Age Days"),
+                    ]
+                ),
+            ),
+        ],
+    )
+    sla = write_page(
+        pages_dir,
+        "SLA and turnaround",
+        [
+            ("slicer", 16, 16, 240, 88, slicer("DimDate", "month_year")),
+            ("slicer", 268, 16, 240, 88, slicer("DimPriority", "priority")),
+            ("card", 524, 16, 240, 88, card("SLA Met %")),
+            ("card", 776, 16, 240, 88, card("SLA Missed Jobs")),
+            ("card", 1028, 16, 236, 88, card("Median Turnaround Hours")),
+            ("lineChart", 16, 120, 760, 280, chart("DimDate", "month_year", "SLA Met %")),
+            ("clusteredBarChart", 792, 120, 472, 280, chart("DimCategory", "category", "Avg Turnaround Hours")),
+            (
+                "tableEx",
+                16,
+                416,
+                1248,
+                288,
+                table_values(
+                    [
+                        ("column", "DimPriority", "priority"),
+                        ("column", "DimCategory", "category"),
+                        ("measure", "FactJob", "Closed Jobs"),
+                        ("measure", "FactJob", "SLA Met %"),
+                        ("measure", "FactJob", "Avg Turnaround Hours"),
+                    ]
+                ),
+            ),
+        ],
+    )
+
+    write_json(
+        pages_dir / "pages.json",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/pagesMetadata/1.0.0/schema.json",
+            "pageOrder": [overview, backlog, sla],
+            "activePageName": overview,
+        },
+    )
+    write_json(
+        definition / "version.json",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/versionMetadata/1.0.0/schema.json",
+            "version": "2.0.0",
+        },
+    )
+    write_json(
+        definition / "report.json",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/1.0.0/schema.json",
+            "themeCollection": {
+                "baseTheme": {
+                    "name": "CY24SU10",
+                    "reportVersionAtImport": "5.55",
+                    "type": "SharedResources",
+                }
+            },
+            "layoutOptimization": "None",
+            "settings": {
+                "useStylableVisualContainerHeader": True,
+                "defaultFilterActionIsDataFilter": True,
+            },
+        },
+    )
+    write_json(
+        RP / "definition.pbir",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definitionProperties/2.0.0/schema.json",
+            "version": "4.0",
+            "datasetReference": {"byPath": {"path": f"../{MODEL_NAME}.SemanticModel"}},
+        },
+    )
+    write_json(
+        RP / ".platform",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+            "metadata": {"type": "Report", "displayName": MODEL_NAME},
+            "config": {"version": "2.0", "logicalId": guid()},
+        },
+    )
+    write_json(
+        PBIP_ROOT / f"{MODEL_NAME}.pbip",
+        {
+            "$schema": "https://developer.microsoft.com/json-schemas/fabric/pbip/pbipProperties/1.0.0/schema.json",
+            "version": "1.0",
+            "artifacts": [{"report": {"path": f"{MODEL_NAME}.Report"}}],
+            "settings": {"enableAutoRecovery": True},
+        },
+    )
+
+
+def main() -> None:
+    if PBIP_ROOT.exists():
+        for path in sorted(PBIP_ROOT.rglob("*"), reverse=True):
+            if path.is_file():
+                path.unlink()
+            elif path.is_dir():
+                path.rmdir()
+    write_model()
+    write_report()
+    print(f"Wrote PBIP project under {PBIP_ROOT}")
+
+
+if __name__ == "__main__":
+    main()

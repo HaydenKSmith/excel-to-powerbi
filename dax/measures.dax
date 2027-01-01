@@ -1,0 +1,111 @@
+// Measures for the field-service operations model.
+// Create a dedicated measure table named _Measures, or place these on FactJob.
+// Each measure is commented with the question it answers.
+
+// How many jobs are in the current filter context?
+Job Count = COUNTROWS ( FactJob )
+
+// Jobs that are still Open, In Progress, or On Hold.
+Open Jobs =
+CALCULATE (
+    [Job Count],
+    FactJob[is_open] = TRUE ()
+)
+
+// Jobs marked Closed. Cancelled jobs are excluded.
+Closed Jobs =
+CALCULATE (
+    [Job Count],
+    FactJob[is_closed] = TRUE ()
+)
+
+// Jobs cancelled before completion.
+Cancelled Jobs =
+CALCULATE (
+    [Job Count],
+    FactJob[is_cancelled] = TRUE ()
+)
+
+// Current backlog. Same grain as Open Jobs; named for dashboard cards.
+Backlog = [Open Jobs]
+
+// Jobs opened in the selected dates. DimDate is related to opened_date.
+Jobs Opened = [Job Count]
+
+// Jobs closed in the selected dates. Uses the inactive closed-date relationship.
+Jobs Closed =
+CALCULATE (
+    [Closed Jobs],
+    USERELATIONSHIP ( FactJob[closed_date], DimDate[date] )
+)
+
+// Average turnaround for closed jobs, in hours.
+// Same-day closes count as 4 hours because the tracker stores dates, not times.
+Avg Turnaround Hours =
+CALCULATE (
+    AVERAGE ( FactJob[turnaround_hours] ),
+    FactJob[is_closed] = TRUE ()
+)
+
+// Average turnaround in days, for cards that should not show large hour values.
+Avg Turnaround Days = DIVIDE ( [Avg Turnaround Hours], 24 )
+
+// Median is less sensitive to a few long-running repairs.
+Median Turnaround Hours =
+CALCULATE (
+    MEDIAN ( FactJob[turnaround_hours] ),
+    FactJob[is_closed] = TRUE ()
+)
+
+// Closed jobs that have a usable turnaround and SLA result.
+SLA Eligible Jobs =
+CALCULATE (
+    [Job Count],
+    FactJob[is_closed] = TRUE (),
+    NOT ISBLANK ( FactJob[sla_met] )
+)
+
+// Closed jobs that finished within the SLA target.
+SLA Met Jobs =
+CALCULATE (
+    [Job Count],
+    FactJob[sla_met] = TRUE ()
+)
+
+// Closed jobs that missed the SLA target.
+SLA Missed Jobs =
+CALCULATE (
+    [Job Count],
+    FactJob[sla_met] = FALSE ()
+)
+
+// Share of eligible closed jobs that met SLA.
+SLA Met % = DIVIDE ( [SLA Met Jobs], [SLA Eligible Jobs] )
+
+// Average age of the current backlog, in days, as of the snapshot used in Power Query.
+Avg Backlog Age Days =
+CALCULATE (
+    AVERAGE ( FactJob[age_days] ),
+    FactJob[is_open] = TRUE ()
+)
+
+// Open jobs that have already been waiting more than a week.
+Backlog Over 7 Days =
+CALCULATE (
+    [Open Jobs],
+    FactJob[age_days] > 7
+)
+
+// Open jobs with Critical priority. Useful as a warning card.
+Critical Open Jobs =
+CALCULATE (
+    [Open Jobs],
+    DimPriority[priority] = "Critical"
+)
+
+// SLA Met % for the same period last year, using the opened-date relationship.
+SLA Met % PY =
+CALCULATE (
+    [SLA Met %],
+    SAMEPERIODLASTYEAR ( DimDate[date] )
+)

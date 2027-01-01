@@ -1,0 +1,38 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
+  "name": "797a67511c4141e29197",
+  "position": {
+    "x": 712,
+    "y": 16,
+    "z": 3,
+    "width": 176,
+    "height": 88,
+    "tabOrder": 3
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactJob"
+                    }
+                  },
+                  "Property": "Avg Backlog Age Days"
+                }
+              },
+              "queryRef": "FactJob.Avg Backlog Age Days",
+              "nativeQueryRef": "Avg Backlog Age Days"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

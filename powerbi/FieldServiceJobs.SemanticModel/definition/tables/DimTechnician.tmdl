@@ -1,0 +1,35 @@
+table DimTechnician
+	lineageTag: d8000526-f399-4d24-b34b-d5eba490f24c
+
+	column technician_key
+		dataType: int64
+		isKey
+		isHidden
+		lineageTag: d08a3c90-8c8c-432d-a36b-9ac2f2d85f75
+		summarizeBy: none
+		sourceColumn: technician_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column technician
+		dataType: string
+		lineageTag: 0e069dea-83e6-4638-b8bb-70950eaa3920
+		summarizeBy: none
+		sourceColumn: technician
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DimTechnician = m
+		mode: import
+		source = ```
+                // Technician dimension built from the cleaned job list.
+                let
+                    Source = Table.Distinct(Table.SelectColumns(JobsCombined, {"technician"})),
+                    Sorted = Table.Sort(Source, {{"technician", Order.Ascending}}),
+                    WithKey = Table.AddIndexColumn(Sorted, "technician_key", 1, 1, Int64.Type),
+                    Reordered = Table.ReorderColumns(WithKey, {"technician_key", "technician"})
+                in
+                    Reordered
+				```
+
+	annotation PBI_ResultType = Table

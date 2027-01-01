@@ -1,0 +1,38 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/1.4.0/schema.json",
+  "name": "c85f33982278433b8726",
+  "position": {
+    "x": 1088,
+    "y": 16,
+    "z": 5,
+    "width": 176,
+    "height": 88,
+    "tabOrder": 5
+  },
+  "visual": {
+    "visualType": "card",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactJob"
+                    }
+                  },
+                  "Property": "Critical Open Jobs"
+                }
+              },
+              "queryRef": "FactJob.Critical Open Jobs",
+              "nativeQueryRef": "Critical Open Jobs"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}
