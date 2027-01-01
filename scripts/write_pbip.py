@@ -320,12 +320,6 @@ def write_model() -> None:
             f"relationship {guid()}\n\tfromColumn: FactJob.status_key\n\ttoColumn: DimStatus.status_key",
             f"relationship {guid()}\n\tfromColumn: FactJob.technician_key\n\ttoColumn: DimTechnician.technician_key",
             f"relationship {guid()}\n\tfromColumn: FactJob.opened_date\n\ttoColumn: DimDate.date",
-            (
-                f"relationship {guid()}\n"
-                f"\tisActive: false\n"
-                f"\tfromColumn: FactJob.closed_date\n"
-                f"\ttoColumn: DimDate.date"
-            ),
         ]
     )
     (definition / "relationships.tmdl").write_text(relationships + "\n", encoding="utf-8")
@@ -418,6 +412,21 @@ def write_visual(page_dir: Path, visual_type: str, x: int, y: int, w: int, h: in
             "drillFilterOtherVisuals": True,
         },
     }
+    if visual_type == "card":
+        def number(value: int) -> dict:
+            return {"expr": {"Literal": {"Value": f"{value}D"}}}
+
+        payload["visual"]["objects"] = {
+            "labels": [{"properties": {"fontSize": number(28)}}],
+            "categoryLabels": [
+                {
+                    "properties": {
+                        "show": {"expr": {"Literal": {"Value": "true"}}},
+                        "fontSize": number(11),
+                    }
+                }
+            ],
+        }
     write_json(page_dir / "visuals" / name / "visual.json", payload)
 
 
@@ -481,22 +490,22 @@ def write_report() -> None:
         pages_dir,
         "Overview",
         [
-            ("slicer", 16, 16, 200, 88, slicer("DimDate", "month_year")),
-            ("slicer", 228, 16, 200, 88, slicer("DimRegion", "region")),
-            ("slicer", 440, 16, 200, 88, slicer("DimCategory", "category")),
-            ("card", 656, 16, 148, 88, card("Job Count")),
-            ("card", 812, 16, 148, 88, card("Backlog")),
-            ("card", 968, 16, 148, 88, card("SLA Met %")),
-            ("card", 1124, 16, 140, 88, card("Avg Turnaround Hours")),
-            ("lineChart", 16, 120, 760, 280, chart("DimDate", "month_year", "Jobs Opened")),
-            ("clusteredBarChart", 792, 120, 472, 280, chart("DimRegion", "region", "SLA Met %")),
-            ("clusteredColumnChart", 16, 416, 616, 288, chart("DimCategory", "category", "Job Count")),
+            ("slicer", 16, 12, 168, 128, slicer("DimDate", "month_year")),
+            ("slicer", 192, 12, 152, 128, slicer("DimRegion", "region")),
+            ("slicer", 352, 12, 168, 128, slicer("DimCategory", "category")),
+            ("card", 536, 12, 173, 128, card("Job Count")),
+            ("card", 721, 12, 173, 128, card("Backlog")),
+            ("card", 906, 12, 173, 128, card("SLA Met %")),
+            ("card", 1091, 12, 173, 128, card("Avg Turnaround Hours")),
+            ("lineChart", 16, 152, 760, 264, chart("DimDate", "month_year", "Jobs Opened")),
+            ("clusteredBarChart", 792, 152, 472, 264, chart("DimRegion", "region", "SLA Met %")),
+            ("clusteredColumnChart", 16, 428, 616, 276, chart("DimCategory", "category", "Job Count")),
             (
                 "tableEx",
                 648,
-                416,
+                428,
                 616,
-                288,
+                276,
                 table_values(
                     [
                         ("column", "DimRegion", "region"),
@@ -513,20 +522,20 @@ def write_report() -> None:
         pages_dir,
         "Backlog",
         [
-            ("slicer", 16, 16, 240, 88, slicer("DimRegion", "region")),
-            ("slicer", 268, 16, 240, 88, slicer("DimPriority", "priority")),
-            ("card", 524, 16, 176, 88, card("Backlog")),
-            ("card", 712, 16, 176, 88, card("Avg Backlog Age Days")),
-            ("card", 900, 16, 176, 88, card("Backlog Over 7 Days")),
-            ("card", 1088, 16, 176, 88, card("Critical Open Jobs")),
-            ("clusteredBarChart", 16, 120, 616, 280, chart("DimRegion", "region", "Backlog")),
-            ("clusteredColumnChart", 648, 120, 616, 280, chart("DimStatus", "status", "Open Jobs")),
+            ("slicer", 16, 12, 216, 128, slicer("DimRegion", "region")),
+            ("slicer", 244, 12, 216, 128, slicer("DimPriority", "priority")),
+            ("card", 476, 12, 188, 128, card("Backlog")),
+            ("card", 676, 12, 188, 128, card("Avg Backlog Age Days")),
+            ("card", 876, 12, 188, 128, card("Backlog Over 7 Days")),
+            ("card", 1076, 12, 188, 128, card("Critical Open Jobs")),
+            ("clusteredBarChart", 16, 152, 616, 264, chart("DimRegion", "region", "Backlog")),
+            ("clusteredColumnChart", 648, 152, 616, 264, chart("DimStatus", "status", "Open Jobs")),
             (
                 "tableEx",
                 16,
-                416,
+                428,
                 1248,
-                288,
+                276,
                 table_values(
                     [
                         ("column", "DimRegion", "region"),
@@ -543,19 +552,19 @@ def write_report() -> None:
         pages_dir,
         "SLA and turnaround",
         [
-            ("slicer", 16, 16, 240, 88, slicer("DimDate", "month_year")),
-            ("slicer", 268, 16, 240, 88, slicer("DimPriority", "priority")),
-            ("card", 524, 16, 240, 88, card("SLA Met %")),
-            ("card", 776, 16, 240, 88, card("SLA Missed Jobs")),
-            ("card", 1028, 16, 236, 88, card("Median Turnaround Hours")),
-            ("lineChart", 16, 120, 760, 280, chart("DimDate", "month_year", "SLA Met %")),
-            ("clusteredBarChart", 792, 120, 472, 280, chart("DimCategory", "category", "Avg Turnaround Hours")),
+            ("slicer", 16, 12, 216, 128, slicer("DimDate", "month_year")),
+            ("slicer", 244, 12, 216, 128, slicer("DimPriority", "priority")),
+            ("card", 476, 12, 236, 128, card("SLA Met %")),
+            ("card", 724, 12, 236, 128, card("SLA Missed Jobs")),
+            ("card", 972, 12, 292, 128, card("Median Turnaround Hours")),
+            ("lineChart", 16, 152, 760, 264, chart("DimDate", "month_year", "SLA Met %")),
+            ("clusteredBarChart", 792, 152, 472, 264, chart("DimCategory", "category", "Avg Turnaround Hours")),
             (
                 "tableEx",
                 16,
-                416,
+                428,
                 1248,
-                288,
+                276,
                 table_values(
                     [
                         ("column", "DimPriority", "priority"),
@@ -629,8 +638,128 @@ def write_report() -> None:
     )
 
 
+def model_identifiers(relative: str, text: str) -> dict[str, str]:
+    """Map each model object in a TMDL file to its identifier."""
+    result = {}
+    if relative.endswith("relationships.tmdl"):
+        for block in text.strip().split("\n\n"):
+            fields = dict(
+                line.strip().split(": ", 1)
+                for line in block.splitlines()[1:]
+                if ": " in line
+            )
+            key = f"{fields.get('fromColumn')}->{fields.get('toColumn')}"
+            result[key] = block.splitlines()[0].split(" ", 1)[1]
+        return result
+
+    scope = {}
+    for line in text.splitlines():
+        indent = len(line) - len(line.lstrip("\t"))
+        content = line.strip()
+        match = re.match(r"(table|expression|column|measure) (.+)", content)
+        if match and indent <= 1:
+            name = match.group(2).split(" =", 1)[0]
+            scope[indent] = f"{match.group(1)} {name}"
+            scope = {level: value for level, value in scope.items() if level <= indent}
+        elif content.startswith("lineageTag:"):
+            key = "/".join(scope[level] for level in sorted(scope))
+            result[key] = content.split(":", 1)[1].strip()
+    return result
+
+
+def preserve_identifiers(previous: dict[Path, bytes]) -> None:
+    """Reuse identifiers from the previous project, matching objects by meaning."""
+    mapping: dict[str, str] = {}
+
+    def pair(new: str, old: str) -> None:
+        if new != old:
+            mapping[new] = old
+
+    def load(path: Path) -> dict:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    current = [path.relative_to(PBIP_ROOT) for path in PBIP_ROOT.rglob("*") if path.is_file()]
+    for relative in current:
+        if relative not in previous:
+            continue
+        if relative.suffix == ".tmdl":
+            old = model_identifiers(relative.as_posix(), previous[relative].decode("utf-8"))
+            new = model_identifiers(relative.as_posix(), (PBIP_ROOT / relative).read_text(encoding="utf-8"))
+            for key in new.keys() & old.keys():
+                pair(new[key], old[key])
+        elif relative.name == ".platform":
+            pair(
+                load(PBIP_ROOT / relative)["config"]["logicalId"],
+                json.loads(previous[relative])["config"]["logicalId"],
+            )
+
+    pages_relative = Path(f"{MODEL_NAME}.Report") / "definition" / "pages"
+    old_pages = {}
+    for relative, content in previous.items():
+        if relative.parent.parent == pages_relative and relative.name == "page.json":
+            page = json.loads(content)
+            old_pages[page["displayName"]] = page["name"]
+
+    moves = []
+    pages_dir = PBIP_ROOT / pages_relative
+    for page_file in sorted(pages_dir.glob("*/page.json")):
+        page = load(page_file)
+        old_page = old_pages.get(page["displayName"])
+        if old_page is None:
+            continue
+        pair(page["name"], old_page)
+        old_visuals = {}
+        visual_root = pages_relative / old_page / "visuals"
+        for relative, content in previous.items():
+            if relative.parent.parent == visual_root and relative.name == "visual.json":
+                visual = json.loads(content)
+                old_visuals[visual_key(visual)] = visual["name"]
+        for visual_file in sorted((page_file.parent / "visuals").glob("*/visual.json")):
+            visual = load(visual_file)
+            old_visual = old_visuals.get(visual_key(visual))
+            if old_visual is not None:
+                pair(visual["name"], old_visual)
+                if visual_file.parent.name != old_visual:
+                    moves.append((pages_relative / page["name"] / "visuals" / visual_file.parent.name, old_visual))
+        if page["name"] != old_page:
+            moves.append((pages_relative / page["name"], old_page))
+
+    if not mapping:
+        return
+    pattern = re.compile("|".join(re.escape(key) for key in sorted(mapping, key=len, reverse=True)))
+    for path in PBIP_ROOT.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            updated = pattern.sub(lambda match: mapping[match.group(0)], text)
+            if updated != text:
+                path.write_text(updated, encoding="utf-8")
+
+    # Rename deepest directories first, through temporary names to avoid collisions.
+    for depth in sorted({len(path.parts) for path, _ in moves}, reverse=True):
+        staged = []
+        for index, (relative, target) in enumerate(moves):
+            if len(relative.parts) == depth:
+                path = PBIP_ROOT / relative
+                temporary = path.with_name(f".rename-{index}")
+                path.rename(temporary)
+                staged.append((temporary, target))
+        for temporary, target in staged:
+            temporary.rename(temporary.with_name(target))
+
+
+def visual_key(visual: dict) -> str:
+    body = visual["visual"]
+    return json.dumps([body["visualType"], body.get("query", {}).get("queryState", {})], sort_keys=True)
+
+
 def main() -> None:
+    previous = {}
     if PBIP_ROOT.exists():
+        previous = {
+            path.relative_to(PBIP_ROOT): path.read_bytes()
+            for path in PBIP_ROOT.rglob("*")
+            if path.is_file()
+        }
         for path in sorted(PBIP_ROOT.rglob("*"), reverse=True):
             if path.is_file():
                 path.unlink()
@@ -638,6 +767,7 @@ def main() -> None:
                 path.rmdir()
     write_model()
     write_report()
+    preserve_identifiers(previous)
     print(f"Wrote PBIP project under {PBIP_ROOT}")
 
 

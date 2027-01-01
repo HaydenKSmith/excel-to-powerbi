@@ -43,12 +43,19 @@ table FactJob
 		formatString: #,0
 		lineageTag: 9d2b72e2-dbce-4e7d-b8e3-b2d305cb4b33
 
-	/// Jobs closed in the selected dates. Uses the inactive closed-date relationship.
+	/// Jobs closed in the selected dates. Applies the DimDate selection to closed_date.
 	measure 'Jobs Closed' =
-			CALCULATE (
-			    [Closed Jobs],
-			    USERELATIONSHIP ( FactJob[closed_date], DimDate[date] )
-			)
+			VAR SelectedDates = VALUES ( DimDate[date] )
+			RETURN
+			    IF (
+			        ISEMPTY ( EXCEPT ( ALL ( DimDate[date] ), SelectedDates ) ),
+			        CALCULATE ( [Closed Jobs], REMOVEFILTERS ( DimDate ) ),
+			        CALCULATE (
+			            [Closed Jobs],
+			            REMOVEFILTERS ( DimDate ),
+			            TREATAS ( SelectedDates, FactJob[closed_date] )
+			        )
+			    )
 		formatString: #,0
 		lineageTag: 188f8f75-53c2-4923-b73d-4b4d97678398
 
