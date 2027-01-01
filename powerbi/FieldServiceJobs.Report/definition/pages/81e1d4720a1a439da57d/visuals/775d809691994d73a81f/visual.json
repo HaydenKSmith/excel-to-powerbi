@@ -3,10 +3,10 @@
   "name": "775d809691994d73a81f",
   "position": {
     "x": 16,
-    "y": 502,
+    "y": 492,
     "z": 9,
     "width": 1248,
-    "height": 202,
+    "height": 212,
     "tabOrder": 9
   },
   "visual": {
@@ -145,7 +145,7 @@
             "wordWrap": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             }
@@ -254,7 +254,7 @@
             "rowPadding": {
               "expr": {
                 "Literal": {
-                  "Value": "2D"
+                  "Value": "1D"
                 }
               }
             }
@@ -323,7 +323,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "220D"
+                  "Value": "219D"
                 }
               }
             }
@@ -337,7 +337,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "242D"
+                  "Value": "240D"
                 }
               }
             }
@@ -351,7 +351,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "220D"
+                  "Value": "219D"
                 }
               }
             }
@@ -365,7 +365,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "220D"
+                  "Value": "219D"
                 }
               }
             }
@@ -379,7 +379,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "297D"
+                  "Value": "295D"
                 }
               }
             }
@@ -500,7 +500,7 @@
             "alignment": {
               "expr": {
                 "Literal": {
-                  "Value": "'Right'"
+                  "Value": "'Left'"
                 }
               }
             },
@@ -549,7 +549,7 @@
             "alignment": {
               "expr": {
                 "Literal": {
-                  "Value": "'Right'"
+                  "Value": "'Left'"
                 }
               }
             },

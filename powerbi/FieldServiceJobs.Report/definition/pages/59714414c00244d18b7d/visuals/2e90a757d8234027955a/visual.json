@@ -3,10 +3,10 @@
   "name": "2e90a757d8234027955a",
   "position": {
     "x": 646,
-    "y": 502,
+    "y": 492,
     "z": 11,
     "width": 618,
-    "height": 202,
+    "height": 212,
     "tabOrder": 11
   },
   "visual": {
@@ -145,7 +145,7 @@
             "wordWrap": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
+                  "Value": "false"
                 }
               }
             }
@@ -254,7 +254,7 @@
             "rowPadding": {
               "expr": {
                 "Literal": {
-                  "Value": "2D"
+                  "Value": "1D"
                 }
               }
             }
@@ -323,7 +323,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "111D"
+                  "Value": "82D"
                 }
               }
             }
@@ -337,7 +337,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "111D"
+                  "Value": "109D"
                 }
               }
             }
@@ -351,7 +351,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "88D"
+                  "Value": "82D"
                 }
               }
             }
@@ -365,7 +365,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "111D"
+                  "Value": "109D"
                 }
               }
             }
@@ -379,7 +379,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "149D"
+                  "Value": "180D"
                 }
               }
             }
@@ -430,7 +430,7 @@
             "alignment": {
               "expr": {
                 "Literal": {
-                  "Value": "'Right'"
+                  "Value": "'Left'"
                 }
               }
             },
@@ -479,7 +479,7 @@
             "alignment": {
               "expr": {
                 "Literal": {
-                  "Value": "'Right'"
+                  "Value": "'Left'"
                 }
               }
             },
@@ -528,7 +528,7 @@
             "alignment": {
               "expr": {
                 "Literal": {
-                  "Value": "'Right'"
+                  "Value": "'Left'"
                 }
               }
             },
@@ -577,7 +577,7 @@
             "alignment": {
               "expr": {
                 "Literal": {
-                  "Value": "'Right'"
+                  "Value": "'Left'"
                 }
               }
             },

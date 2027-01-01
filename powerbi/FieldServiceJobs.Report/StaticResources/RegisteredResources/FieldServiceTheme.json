@@ -209,7 +209,7 @@
             },
             "fontFamily": "Segoe UI",
             "fontSize": 9,
-            "wordWrap": true
+            "wordWrap": false
           }
         ],
         "values": [
@@ -248,7 +248,7 @@
               }
             },
             "gridVertical": false,
-            "rowPadding": 3
+            "rowPadding": 1
           }
         ],
         "total": [

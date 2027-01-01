@@ -562,7 +562,7 @@ def report_theme() -> dict:
             "*": {
                 "columnHeaders": obj(
                     bold=True, fontColor=Colour(NAVY), backColor=Colour("#E8EEF3"),
-                    fontFamily=FONT, fontSize=9, wordWrap=True,
+                    fontFamily=FONT, fontSize=9, wordWrap=False,
                 ),
                 "values": obj(
                     fontColorPrimary=Colour(TEXT), fontColorSecondary=Colour(TEXT),
@@ -571,7 +571,7 @@ def report_theme() -> dict:
                 ),
                 "grid": obj(
                     gridHorizontal=True, gridHorizontalColor=Colour("#E8ECF0"),
-                    gridVertical=False, rowPadding=3,
+                    gridVertical=False, rowPadding=1,
                 ),
                 "total": obj(
                     totals=True, bold=True, fontColor=Colour(NAVY),
@@ -758,14 +758,14 @@ def write_visual(
     if visual_type == "tableEx":
         items = state["Values"]["projections"]
         weights = [
-            1.35 if field_name(item) in ["Avg Turnaround Hours", "Avg Backlog Age Days"]
+            (1.65 if w < 1000 else 1.35) if field_name(item) in ["Avg Turnaround Hours", "Avg Backlog Age Days"]
             else 1.1 if field_name(item) == "category"
-            else 0.8 if field_name(item) == "Backlog" and page_name == "Overview"
+            else 0.75 if field_name(item) in ["Backlog", "region"] and page_name == "Overview"
             else 1.0
             for item in items
         ]
         # Leave room for the table's vertical scrollbar.
-        available = w - 24 - 22
+        available = w - 24 - 30
         visual["objects"]["columnWidth"] = [
             {
                 "properties": {"value": pbir_value(int(available * weight / sum(weights)))},
@@ -778,7 +778,7 @@ def write_visual(
         for item in state["Values"]["projections"]:
             numeric = "Measure" in item["field"]
             properties = {
-                "alignment": pbir_value("Right" if numeric else "Left"),
+                "alignment": pbir_value("Left"),
                 "styleHeader": pbir_value(True),
                 "styleTotal": pbir_value(True),
                 "styleValues": pbir_value(True),
@@ -798,7 +798,7 @@ def report_theme_source_table() -> dict:
     return {
         "columnHeaders": obj(
             bold=True, fontColor=Colour(NAVY), backColor=Colour("#E8EEF3"),
-            fontFamily=FONT, fontSize=9, wordWrap=True,
+            fontFamily=FONT, fontSize=9, wordWrap=False,
         ),
         "values": obj(
             fontColorPrimary=Colour(TEXT), fontColorSecondary=Colour(TEXT),
@@ -807,7 +807,7 @@ def report_theme_source_table() -> dict:
         ),
         "grid": obj(
             gridHorizontal=True, gridHorizontalColor=Colour("#E8ECF0"),
-            gridVertical=False, rowPadding=2,
+            gridVertical=False, rowPadding=1,
         ),
         "total": obj(
             totals=True, bold=True, fontColor=Colour(NAVY),
@@ -844,8 +844,8 @@ def layout_page(visuals: list[tuple]) -> list[tuple]:
         [("textbox", 0, 0, 1280, 72, {})]
         + row(slicers, 84, 64, fixed_width=(width - 2 * gap) // 3)
         + row(cards, 160, 112)
-        + row(middle, 284, 206)
-        + row(bottom, 502, 202)
+        + row(middle, 284, 196)
+        + row(bottom, 492, 212)
     )
 
 
