@@ -88,7 +88,27 @@ excel-to-powerbi/
 
 The report has three pages: Overview, Backlog, and SLA and turnaround. Layout notes and wireframes are in [docs/dashboard-layout.md](docs/dashboard-layout.md).
 
-![Overview wireframe](docs/images/overview-wireframe.png)
+The screenshots below come from Power BI Desktop after refreshing the sample workbook in `sample_data/`.
+
+### Overview
+
+Job volumes by month, SLA performance by region, and job counts by category.
+
+![Overview page](docs/images/screens/overview.png)
+
+### Backlog
+
+Open jobs by region and status, along with backlog age and critical open jobs.
+
+![Backlog page](docs/images/screens/backlog.png)
+
+### SLA and turnaround
+
+SLA met % by month, turnaround hours by category, and a priority-by-category breakdown.
+
+![SLA and turnaround page](docs/images/screens/sla-turnaround.png)
+
+The original wireframe for the Overview page is still at [docs/images/overview-wireframe.png](docs/images/overview-wireframe.png).
 
 ## Open the Power BI project on Windows
 
